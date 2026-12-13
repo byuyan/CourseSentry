@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { Badge, Button, Card, Field, Modal, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
+import { fmtDate } from '../lib/format'
 
 export default function Settings({
   auth,
@@ -138,7 +139,7 @@ export default function Settings({
               </div>
             </Field>
             <Field label="本地账户创建于">
-              <input className="input" value={auth.createdAt ? auth.createdAt.slice(0, 10) : '—'} readOnly />
+              <input className="input" value={auth.createdAt ? fmtDate(auth.createdAt, false) : '—'} readOnly />
             </Field>
             <Field label="修改密码" className="span-2" hint="至少 6 位；改完后下次启动用新密码">
               <div className="inline" style={{ gap: 8 }}>
@@ -393,7 +394,7 @@ export default function Settings({
             <Icon name="info" size={15} /> 关于与已知限制
           </div>
           <div className="settings-desc">
-            课讯哨兵 CourseSentry v1.1.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
+            课讯哨兵 CourseSentry v1.1.1 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
             {info?.platform || '—'}
           </div>
           <ul className="limit-list">

@@ -31,11 +31,11 @@ export default function Login({
     e.preventDefault()
     setError(null)
     if (setup) {
-      if (name.trim().length < 1) return fail('先写一个名字，登录后会显示在左上角')
-      if (password.length < 6) return fail('密码至少 6 位，这是本机唯一的门槛')
-      if (password !== confirm) return fail('两次输入的密码不一样')
+      if (name.trim().length < 1) return fail('先写一个名字，登录后会显示在首页问候里')
+      if (password.length < 6) return fail('密码至少 6 位，这是进门的唯一钥匙')
+      if (password !== confirm) return fail('两次密码对不上，再检查一下')
     } else if (!password) {
-      return fail('请输入密码')
+      return fail('密码还没填')
     }
     setBusy(true)
     try {
@@ -133,8 +133,8 @@ export default function Login({
           </div>
 
           <div className="lv-foot">
-            <span>v1.1.0 · Windows 桌面端</span>
-            <span>个人标志性成果 · 郑宇彬</span>
+            <span>v1.1.1 · Windows 桌面端</span>
+            <span>2025 级数字经济 · 个人成果</span>
           </div>
         </section>
 
@@ -144,8 +144,8 @@ export default function Login({
             <h2 className="lp-title">{setup ? '先建一个本机账户' : `欢迎回来，${state.name}`}</h2>
             <p className="lp-sub">
               {setup
-                ? '只存在这台电脑上，用来锁住你的通知和任务。忘记密码可以重置账户，数据不丢。'
-                : `${fmtDate(state.lastLoginAt, true)} 最后一次进入 · 密码只保存在本机`}
+                ? '名字和密码只留在这台电脑，用来挡住随手翻你电脑的人。忘了密码可以重置，通知和任务都还在。'
+                : `${fmtDate(state.lastLoginAt, true)} 上次进来 · 密码只存在这台电脑里`}
             </p>
 
             {setup ? (
@@ -157,7 +157,7 @@ export default function Login({
                     autoFocus
                     value={name}
                     maxLength={12}
-                    placeholder="例如：宇彬"
+                    placeholder="你希望它怎么称呼你"
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
@@ -223,7 +223,7 @@ export default function Login({
 
             <div className="lp-foot">
               {setup ? (
-                <span>密码用 scrypt 加盐哈希保存，明文不落盘</span>
+                <span>密码只存加密结果，原文不落盘</span>
               ) : (
                 <button type="button" className="lp-link" onClick={() => setResetOpen(true)}>
                   忘记密码？
@@ -247,7 +247,7 @@ export default function Login({
 
           <div className="lp-side-note">
             <Icon name="info" size={13} />
-            <span>这是本地启动锁，不是云账号。换电脑需要手动导出数据。</span>
+            <span>这是这台电脑的启动锁，不是云账号；换电脑要自己把数据带走。</span>
           </div>
         </section>
       </div>
@@ -255,7 +255,7 @@ export default function Login({
       <Modal
         open={resetOpen}
         title="重置本机账户"
-        desc="只清除名字和密码，通知、任务、审计日志全部保留。重建账户后原数据还在。"
+        desc="只清名字和密码，通知、任务、审计记录一条不动。重建账户后，原来的数据还在。"
         onClose={() => setResetOpen(false)}
         width={420}
         footer={

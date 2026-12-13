@@ -2,6 +2,12 @@ const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '�
 
 export function parseLocal(iso: string): Date | null {
   if (!iso) return null
+  // 带时区的时间（如账户时间、文件时间）交给 Date 转成本地时区；
+  // 不带时区的数据库时间按“本来就是本地时间”解析，避免整体偏移 8 小时。
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(iso)) {
+    const d = new Date(iso)
+    return isNaN(d.getTime()) ? null : d
+  }
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
   if (!m) {
     const d = new Date(iso)
