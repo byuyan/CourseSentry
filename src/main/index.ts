@@ -11,8 +11,30 @@ import { detectRelation } from './logic'
 import { parseDue } from './timeparse'
 
 const isDev = !app.isPackaged
-const dataDir = process.env.CS_DATA_DIR || app.getPath('userData')
-if (process.env.CS_DATA_DIR) app.setPath('userData', process.env.CS_DATA_DIR)
+const explicitDataDir = process.env.CS_DATA_DIR
+// 业务数据和 Chromium 缓存都放进独立的顶级目录；userData 与 sessionData 同时切换，
+// 避免 Electron 仍去读旧的 Roaming 配置根，把启动卡死。
+const appDataRoot = process.env.APPDATA || app.getPath('appData')
+const legacyRoot = path.join(appDataRoot, 'coursesentry')
+const dataDir = explicitDataDir || path.join(appDataRoot, 'CourseSentryData')
+
+fs.mkdirSync(dataDir, { recursive: true })
+if (!explicitDataDir) {
+  for (const file of ['auth.json', 'coursesentry.db', 'settings.json']) {
+    const src = path.join(legacyRoot, file)
+    const dst = path.join(dataDir, file)
+    if (fs.existsSync(src) && !fs.existsSync(dst)) {
+      try {
+        fs.copyFileSync(src, dst)
+      } catch (e) {
+        console.error('[migrate]', file, e)
+      }
+    }
+  }
+}
+
+app.setPath('userData', dataDir)
+app.setPath('sessionData', path.join(dataDir, 'chromium'))
 
 let mainWindow: BrowserWindow | null = null
 const notified = new Set<string>()
@@ -493,7 +515,7 @@ app.whenReady().then(async () => {
   initAuth(dataDir)
   autoSignInIfUnlocked()
   await store.init(dataDir)
-  if (process.env.CS_SEED === '1' || (store.noticeCount() === 0 && !process.env.CS_DATA_DIR)) {
+  if (process.env.CS_SEED === '1') {
     store.seedDemo(false)
   }
   registerIpc()

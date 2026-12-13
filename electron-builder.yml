@@ -13,6 +13,8 @@ asarUnpack:
   # tesseract 的 worker 线程要按真实文件路径 require 依赖，整包 node_modules 一起解出来最稳
   - node_modules/**
 extraResources:
+  - from: resources/demo.db
+    to: demo.db
   - from: resources/tessdata
     to: tessdata
     filter:

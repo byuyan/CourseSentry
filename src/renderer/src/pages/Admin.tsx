@@ -287,7 +287,7 @@ export default function Admin(): React.ReactElement {
                 </div>
                 <div className="ao-file-meta">
                   <span>最近写入：{snap?.file.mtime ? fmtShort(snap.file.mtime) : '—'}</span>
-                  <span>版本 1.1.1</span>
+                  <span>版本 1.1.2</span>
                 </div>
               </div>
 

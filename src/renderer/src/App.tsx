@@ -187,7 +187,7 @@ function Shell({
                   <Icon name="logout" size={14} />
                 </button>
               </div>
-              <div className="version-line">v1.1.1 · 本地数据 · 无云同步</div>
+              <div className="version-line">v1.1.2 · 本地数据 · 无云同步</div>
             </div>
           </aside>
 

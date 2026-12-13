@@ -199,9 +199,35 @@ export class Store {
     fs.mkdirSync(userDataDir, { recursive: true })
     this.file = path.join(userDataDir, 'coursesentry.db')
 
+    // 首次启动直接复制一份准备好的演示库，避免在空库上逐条插入。
+    const demo = [
+      path.join(process.resourcesPath || '', 'demo.db'),
+      path.join(process.cwd(), 'resources', 'demo.db'),
+      path.join(__dirname, '../../resources', 'demo.db')
+    ].find((p) => p && fs.existsSync(p))
+    if (!fs.existsSync(this.file) && demo) {
+      fs.copyFileSync(demo, this.file)
+    }
+
     if (fs.existsSync(this.file)) {
-      const buf = fs.readFileSync(this.file)
+      let buf = fs.readFileSync(this.file)
       this.db = new this.SQL.Database(new Uint8Array(buf))
+      // 旧数据目录可能只剩一个空库；这时用演示库替换，避免用户打开后一片空白。
+      if (demo && !process.env.CS_DATA_DIR) {
+        let count = 0
+        try {
+          const r = this.db.exec('SELECT COUNT(*) FROM notices')
+          count = Number(r[0]?.values[0]?.[0] || 0)
+        } catch {
+          count = 0
+        }
+        if (count === 0) {
+          this.db.close()
+          fs.copyFileSync(demo, this.file)
+          buf = fs.readFileSync(this.file)
+          this.db = new this.SQL.Database(new Uint8Array(buf))
+        }
+      }
     } else {
       this.db = new this.SQL.Database()
     }
