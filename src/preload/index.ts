@@ -9,6 +9,19 @@ async function call(channel: string, ...args: any[]): Promise<any> {
 }
 
 const api = {
+  auth: {
+    state: () => call('auth:state'),
+    setup: (name: string, password: string) => call('auth:setup', name, password),
+    login: (password: string) => call('auth:login', password),
+    logout: () => call('auth:logout'),
+    update: (patch: any) => call('auth:update', patch),
+    changePassword: (current: string, next: string) => call('auth:changePassword', current, next),
+    resetAccount: () => call('auth:resetAccount')
+  },
+  admin: {
+    snapshot: () => call('admin:snapshot'),
+    exportTable: (table: string) => call('admin:exportTable', table)
+  },
   settings: {
     get: () => call('settings:get'),
     save: (patch: any) => call('settings:save', patch),

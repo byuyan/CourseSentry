@@ -124,4 +124,91 @@ export interface AiExtractResult {
   }
 }
 
-export type RouteName = 'dashboard' | 'import' | 'review' | 'tasks' | 'weekly' | 'settings'
+export interface AuthState {
+  hasAccount: boolean
+  signedIn: boolean
+  lockEnabled: boolean
+  name: string
+  createdAt: string | null
+  lastLoginAt: string | null
+  avatarSeed: number
+}
+
+export interface AdminNotice {
+  id: string
+  course: string
+  title: string
+  status: string
+  is_demo: number
+  posted_at: string
+  created_at: string
+  updated_at: string
+  preview: string
+  source_kind: string | null
+  version_count: number
+  item_count: number
+  task_count: number
+}
+
+export interface AdminItem {
+  id: string
+  notice_id: string
+  kind: string
+  title: string
+  course: string
+  due_text: string
+  due_at: string | null
+  precision: string
+  location: string
+  confidence: number
+  status: string
+  created_at: string
+  notice_title: string | null
+}
+
+export interface AdminAudit {
+  id: string
+  entity: string
+  entity_id: string
+  action: string
+  detail: string
+  actor: string
+  created_at: string
+}
+
+export interface AdminRun {
+  id: string
+  notice_id: string
+  provider: string
+  model: string
+  mode: string
+  prompt_version: string
+  input_chars: number
+  status: string
+  error: string
+  latency_ms: number
+  created_at: string
+}
+
+export interface AdminSource {
+  id: string
+  kind: string
+  file_name: string
+  file_path: string
+  sha256: string
+  size: number
+  created_at: string
+  notice_count: number
+}
+
+export interface AdminSnapshot {
+  counts: Record<string, number>
+  file: { path: string; size: number; mtime: string }
+  sources: AdminSource[]
+  notices: AdminNotice[]
+  items: AdminItem[]
+  audit: AdminAudit[]
+  runs: AdminRun[]
+}
+
+export type RouteName = 'dashboard' | 'import' | 'review' | 'tasks' | 'weekly' | 'admin' | 'settings'

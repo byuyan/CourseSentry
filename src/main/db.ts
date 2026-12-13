@@ -318,7 +318,11 @@ export class Store {
       versions: this.all(`SELECT * FROM notice_versions WHERE notice_id = ? ORDER BY version_no ASC`, [id]),
       items: this.all<ItemRow>(`SELECT * FROM extracted_items WHERE notice_id = ? ORDER BY created_at ASC`, [id]),
       tasks: this.all<TaskRow>(`SELECT * FROM tasks WHERE notice_id = ?`, [id]),
-      runs: this.all(`SELECT * FROM ai_runs WHERE notice_id = ? ORDER BY created_at DESC`, [id])
+      runs: this.all(`SELECT * FROM ai_runs WHERE notice_id = ? ORDER BY created_at DESC`, [id]),
+      audit: this.all(
+        `SELECT * FROM audit_logs WHERE entity = 'notice' AND entity_id = ? ORDER BY created_at ASC`,
+        [id]
+      )
     }
   }
 
@@ -710,6 +714,60 @@ export class Store {
       tasks: this.all(`SELECT * FROM tasks`),
       audit_logs: this.all(`SELECT * FROM audit_logs`),
       ai_runs: this.all(`SELECT * FROM ai_runs`)
+    }
+  }
+
+  /** 后台"导出本表"用，白名单限制，避免 SQL 注入 */
+  exportTable(table: string): any[] {
+    const allowed = ['sources', 'notices', 'notice_versions', 'extracted_items', 'tasks', 'audit_logs', 'ai_runs']
+    if (!allowed.includes(table)) throw new Error('不支持导出这张表')
+    return this.all(`SELECT * FROM ${table} ORDER BY created_at DESC LIMIT 5000`)
+  }
+
+  /** 后台控制台用：一次取回 7 张表的样本、计数和数据库文件信息 */
+  adminSnapshot(): any {
+    const counts: Record<string, number> = {}
+    for (const t of ['sources', 'notices', 'notice_versions', 'extracted_items', 'tasks', 'audit_logs', 'ai_runs']) {
+      counts[t] = this.one<{ c: number }>(`SELECT COUNT(*) AS c FROM ${t}`)?.c || 0
+    }
+
+    let fileSize = 0
+    let fileMtime = ''
+    try {
+      const st = fs.statSync(this.file)
+      fileSize = st.size
+      fileMtime = st.mtime.toISOString()
+    } catch {
+      /* 首次启动前文件可能还没落盘 */
+    }
+
+    return {
+      counts,
+      file: { path: this.file, size: fileSize, mtime: fileMtime },
+      sources: this.all(
+        `SELECT s.*, (SELECT COUNT(*) FROM notices n WHERE n.source_id = s.id) AS notice_count
+         FROM sources s ORDER BY s.created_at DESC LIMIT 100`
+      ),
+      notices: this.all(
+        `SELECT n.id, n.course, n.title, n.status, n.is_demo, n.posted_at, n.created_at, n.updated_at,
+          substr(n.raw_text, 1, 220) AS preview, s.kind AS source_kind,
+          (SELECT COUNT(*) FROM notice_versions v WHERE v.notice_id = n.id) AS version_count,
+          (SELECT COUNT(*) FROM extracted_items i WHERE i.notice_id = n.id) AS item_count,
+          (SELECT COUNT(*) FROM tasks t WHERE t.notice_id = n.id) AS task_count
+         FROM notices n LEFT JOIN sources s ON s.id = n.source_id
+         ORDER BY n.created_at DESC LIMIT 200`
+      ),
+      items: this.all(
+        `SELECT i.id, i.notice_id, i.kind, i.title, i.course, i.due_text, i.due_at, i.precision,
+          i.location, i.confidence, i.status, i.created_at, n.title AS notice_title
+         FROM extracted_items i LEFT JOIN notices n ON n.id = i.notice_id
+         ORDER BY i.created_at DESC LIMIT 200`
+      ),
+      audit: this.all(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 120`),
+      runs: this.all(
+        `SELECT id, notice_id, provider, model, mode, prompt_version, input_chars, status, error, latency_ms, created_at
+         FROM ai_runs ORDER BY created_at DESC LIMIT 80`
+      )
     }
   }
 

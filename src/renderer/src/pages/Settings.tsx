@@ -3,7 +3,15 @@ import { useApp } from '../context'
 import { Badge, Button, Card, Field, Modal, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
 
-export default function Settings(): React.ReactElement {
+export default function Settings({
+  auth,
+  onSignOut,
+  onAuthChange
+}: {
+  auth: { name: string; avatarSeed: number; lockEnabled: boolean; createdAt: string | null }
+  onSignOut: () => Promise<void>
+  onAuthChange: () => Promise<void>
+}): React.ReactElement {
   const { settings, reload, toast } = useApp()
   const [form, setForm] = useState<any>({
     baseUrl: '',
@@ -19,6 +27,10 @@ export default function Settings(): React.ReactElement {
   const [info, setInfo] = useState<any>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [backupPath, setBackupPath] = useState('')
+  const [nameDraft, setNameDraft] = useState(auth.name)
+  const [curPw, setCurPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
 
   useEffect(() => {
     if (!settings) return
@@ -86,6 +98,114 @@ export default function Settings(): React.ReactElement {
       </div>
 
       <div className="settings-stack">
+        <Card className="settings-card account-card">
+          <div className="account-head">
+            <span className="account-avatar" style={{ ['--hue' as any]: auth.avatarSeed }}>
+              {auth.name.slice(0, 1)}
+            </span>
+            <div style={{ flex: 1 }}>
+              <div className="settings-title">
+                <Icon name="lock" size={15} /> 账户与安全
+              </div>
+              <div className="settings-desc">
+                本机账户只负责锁住这台电脑上的应用，不联网、不同步。密码用 scrypt 加盐哈希保存，明文不落盘。
+              </div>
+            </div>
+            <Badge tone="success" icon="check">
+              已登录
+            </Badge>
+          </div>
+
+          <div className="form-grid">
+            <Field label="显示名" hint="显示在侧边栏和登录页，最多 12 个字">
+              <div className="inline" style={{ gap: 6 }}>
+                <input className="input" value={nameDraft} maxLength={12} onChange={(e) => setNameDraft(e.target.value)} />
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await window.api.auth.update({ name: nameDraft })
+                      await onAuthChange()
+                      toast('名字已更新')
+                    } catch (e: any) {
+                      toast(e.message, 'error')
+                    }
+                  }}
+                >
+                  保存
+                </Button>
+              </div>
+            </Field>
+            <Field label="本地账户创建于">
+              <input className="input" value={auth.createdAt ? auth.createdAt.slice(0, 10) : '—'} readOnly />
+            </Field>
+            <Field label="修改密码" className="span-2" hint="至少 6 位；改完后下次启动用新密码">
+              <div className="inline" style={{ gap: 8 }}>
+                <input
+                  className="input"
+                  type="password"
+                  placeholder="当前密码"
+                  value={curPw}
+                  onChange={(e) => setCurPw(e.target.value)}
+                  style={{ maxWidth: 180 }}
+                />
+                <input
+                  className="input"
+                  type="password"
+                  placeholder="新密码"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  style={{ maxWidth: 180 }}
+                />
+                <Button
+                  variant="default"
+                  loading={pwBusy}
+                  onClick={async () => {
+                    setPwBusy(true)
+                    try {
+                      await window.api.auth.changePassword(curPw, newPw)
+                      setCurPw('')
+                      setNewPw('')
+                      toast('密码已更新')
+                    } catch (e: any) {
+                      toast(e.message, 'error')
+                    } finally {
+                      setPwBusy(false)
+                    }
+                  }}
+                >
+                  更新密码
+                </Button>
+              </div>
+            </Field>
+          </div>
+
+          <Switch
+            checked={auth.lockEnabled}
+            onChange={async (v) => {
+              try {
+                await window.api.auth.update({ lockEnabled: v })
+                await onAuthChange()
+                toast(v ? '下次启动需要输密码' : '下次启动直接进入', 'info')
+              } catch (e: any) {
+                toast(e.message, 'error')
+              }
+            }}
+            label="启动时要求登录"
+            desc="关闭后打开应用直接进入，适合自己电脑随手记；演示时建议保持开启。"
+          />
+
+          <div className="inline" style={{ marginTop: 10 }}>
+            <Button variant="ghost" icon="logout" onClick={onSignOut}>
+              退出并锁定
+            </Button>
+            <span className="hint-line" style={{ margin: 0 }}>
+              退出后应用回到登录页，数据不动。
+            </span>
+          </div>
+        </Card>
+
         <Card className="settings-card">
           <div className="settings-title">
             <Icon name="sparkles" size={15} /> AI 识别
@@ -273,7 +393,7 @@ export default function Settings(): React.ReactElement {
             <Icon name="info" size={15} /> 关于与已知限制
           </div>
           <div className="settings-desc">
-            课讯哨兵 CourseSentry v1.0.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
+            课讯哨兵 CourseSentry v1.1.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
             {info?.platform || '—'}
           </div>
           <ul className="limit-list">
@@ -282,6 +402,8 @@ export default function Settings(): React.ReactElement {
             <li>PDF 只支持文本型；扫描件请用截图识别或粘贴文本。</li>
             <li>模型调用失败时会保存原文并提示重试，不会清空你已经编辑的内容。</li>
             <li>时间冲突按"截止时间相差 2 小时内"判定，不涉及课程表节次。</li>
+            <li>本机账户是启动锁，不是云账号：忘记密码只能重置账户，数据会保留。</li>
+            <li>「后台管理」页是只读的数据库视图，不能在那里改任务，避免绕过审计。</li>
             <li>安装包未做代码签名，首次运行 Windows 可能提示"已保护你的电脑"，选择"更多信息 → 仍要运行"即可。</li>
           </ul>
         </Card>

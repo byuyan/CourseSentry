@@ -16,6 +16,16 @@ const page = await app.firstWindow()
 page.on('pageerror', (e) => console.log('PAGEERROR:', e.message))
 
 await page.waitForTimeout(1500)
+
+// v1.1：打包版同样先建本机账户
+await page.waitForSelector('.lp-form', { timeout: 20000 })
+await page.locator('.lp-input input').nth(0).fill('宇彬')
+await page.locator('.lp-input input').nth(1).fill('coursesentry')
+await page.locator('.lp-input input').nth(2).fill('coursesentry')
+await page.locator('.lp-submit').click()
+await page.waitForSelector('.titlebar', { timeout: 20000 })
+await page.waitForTimeout(1200)
+
 await page.screenshot({ path: path.join(root, 'shots', '15-packaged-dashboard.png') })
 console.log('shot 15')
 

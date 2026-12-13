@@ -1,11 +1,12 @@
-# 课讯哨兵 CourseSentry
+# 课讯哨兵 CourseSentry · v1.1.0
 
 把课程群里的截图、通知文本、文本型 PDF，变成任务板上一条带截止时间、带原文依据、能改能删的任务。改期会更新原任务，时间撞车会提前提示。
 
-Windows 桌面应用（Electron + React + TypeScript + SQLite），所有数据保存在本机。
+Windows 桌面应用（Electron + React + TypeScript + SQLite），所有数据保存在本机；本机账户只负责锁住这台电脑上的应用，不注册、不联网。
 
 ## 功能
 
+- 本机账户：首次建号、登录、退出锁定、改密码、启动锁定开关、忘记密码重置（只清账户，不动数据）
 - 三种导入：拖拽截图、选择文件（PNG/JPG/PDF/TXT/MD）、粘贴文本
 - 本地 OCR：tesseract.js + 中文语言包，离线识别，不上传截图
 - AI 抽取：OpenAI 兼容接口，只抽任务要素；日期换算由本地代码完成
@@ -14,6 +15,8 @@ Windows 桌面应用（Electron + React + TypeScript + SQLite），所有数据�
 - 改期识别：同课程 + 时间变化 + 原文高度相似，更新原任务并保留版本记录
 - 冲突检测：两条未完成任务相差 ≤120 分钟即提示，代码计算
 - 周报：本周新增/完成/逾期/冲突、七天节奏图、一句话复盘
+- 后台管理：七张表只读浏览、搜索、通知详情抽屉、审计日志、AI 运行、CSV 导出
+- 视觉：七个页面各一套主题色、深色哨兵卡、环境光斑、导航胶囊、雷达与数字动效
 - 本地持久化：7 张表，写操作原子落盘；关闭应用数据不丢
 - 演示模式：没有 API Key 也能完整走通流程，界面明确标注
 
@@ -24,6 +27,7 @@ Windows 桌面应用（Electron + React + TypeScript + SQLite），所有数据�
 | 桌面壳 | Electron 33 + electron-vite |
 | 界面 | React 18 + TypeScript + 手写 CSS |
 | 数据库 | sql.js（WASM SQLite，真实 .db 文件） |
+| 账户 | Node crypto scrypt + timingSafeEqual |
 | OCR | tesseract.js 5 + chi_sim 4.0.0 |
 | PDF | pdfjs-dist |
 | 模型 | OpenAI 兼容接口（默认 gpt-4o-mini） |
@@ -40,25 +44,26 @@ npm run dist     # 打包 Windows 安装程序（release/）
 
 环境：Node.js 18+，Windows 10/11 x64。
 
-数据目录：`%APPDATA%\coursesentry\`（可用环境变量 `CS_DATA_DIR` 覆盖，`CS_SEED=1` 强制写入示例数据）。
+数据目录：`%APPDATA%\coursesentry\`（通知库 `coursesentry.db`、账户 `auth.json`、设置 `settings.json`、OCR 缓存 `tess-cache/`；可用环境变量 `CS_DATA_DIR` 覆盖，`CS_SEED=1` 强制写入示例数据）。
 
 ## 目录结构
 
 ```
-src/main/        主进程：窗口、IPC、数据库、AI、OCR、PDF、日期解析、冲突计算
+src/main/        主进程：窗口、IPC、数据库、账户、AI、OCR、PDF、日期解析、冲突计算
 src/preload/     预加载脚本，暴露受控 API
-src/renderer/    React 界面：五个页面 + 组件 + 设计系统
+src/renderer/    React 界面：登录 + 七个页面 + 组件 + 设计系统
 resources/       中文语言包、示例通知截图
 scripts/         冒烟测试、截图、OCR 验证、文档生成
-shots/           真实运行截图（01–16）
-docs/            作品说明文档、AI 使用说明、演示视频脚本
+shots/           真实运行截图（01–24）
+docs/            作品说明文档、AI 使用说明、演示视频脚本、测试记录
 ```
 
-## 三轮迭代
+## 四轮迭代
 
 1. **主流程**：五个界面、七张表、导入—识别—确认—任务板闭环。
 2. **真实问题修复**：规则抽取按句切分、剥离问候语；改期判断加入原文相似度；冲突标签与周报视觉修正；窗口自绘按钮与空状态。
 3. **打包交付**：应用图标、NSIS 安装包、安装版 OCR 路径适配（语言包预置缓存、核心 wasm 独立拷贝）、安装版实测。
+4. **账户、后台与视觉重构**：scrypt 本机账户与 IPC 门禁、七表只读后台与审计/AI 运行/CSV 导出、登录页与六套页面主题、环境光与动效；修正非法 rgba 导致 hero 失效、后台 `.mono` 灰块、抽屉在滚动页错位三个真实 bug。
 
 详见 `docs/课讯哨兵-作品说明文档.docx` 第八节。
 
@@ -67,7 +72,8 @@ docs/            作品说明文档、AI 使用说明、演示视频脚本
 - 扫描版 PDF、手写体不支持
 - OCR 对手机状态栏和图标有噪声，导入后建议扫一眼原文
 - 提醒只在应用运行时生效
-- 仅单机单用户，无云同步
+- 仅单机单用户，无云同步；账户是本机锁，换电脑要手动搬数据
+- 后台刻意只读，避免绕开审计直接改库
 - 真实模型接口已实现，但未用正式 Key 做完整回归
 
 ## 文档

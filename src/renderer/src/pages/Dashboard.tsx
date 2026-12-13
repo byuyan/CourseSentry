@@ -171,13 +171,19 @@ export default function Dashboard(): React.ReactElement {
               </Button>
             </div>
           </div>
-          <div className="sentry" aria-hidden="true">
-            <div className="sentry-ring" />
-            <div className="sentry-ring" />
-            <div className="sentry-ring" />
-            <div className="sentry-sweep" />
-            <div className="sentry-core">
-              <Icon name="shield" size={24} strokeWidth={1.8} />
+          <div className="hero-side" aria-hidden="true">
+            <div className="sentry">
+              <div className="sentry-ring" />
+              <div className="sentry-ring" />
+              <div className="sentry-ring" />
+              <div className="sentry-sweep" />
+              <div className="sentry-core">
+                <Icon name="shield" size={24} strokeWidth={1.8} />
+              </div>
+            </div>
+            <div className="sentry-caption">
+              <b>哨兵监控中</b>
+              <span>LOCAL · 60S</span>
             </div>
           </div>
         </Card>

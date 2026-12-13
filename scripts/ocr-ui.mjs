@@ -21,6 +21,16 @@ const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 
 await page.waitForTimeout(1200)
+
+// v1.1 起有本机账户门禁，先建账户再进主界面
+await page.waitForSelector('.lp-form', { timeout: 15000 })
+await page.locator('.lp-input input').nth(0).fill('宇彬')
+await page.locator('.lp-input input').nth(1).fill('coursesentry')
+await page.locator('.lp-input input').nth(2).fill('coursesentry')
+await page.locator('.lp-submit').click()
+await page.waitForSelector('.titlebar', { timeout: 15000 })
+await page.waitForTimeout(900)
+
 await page.locator('.nav-item', { hasText: '导入通知' }).first().click()
 await page.waitForTimeout(400)
 
@@ -49,9 +59,10 @@ console.log('BADGES:', badge.join(' | '))
 
 await page.getByRole('button', { name: '交给 AI 识别' }).click()
 await page.waitForSelector('.review-layout', { timeout: 30000 })
-await page.waitForTimeout(1200)
+await page.waitForTimeout(4200)
 await page.screenshot({ path: path.join(shots, '14-ocr-review.png') })
 console.log('shot 14-ocr-review')
 
 console.log('ERRORS:', errors.length ? errors.slice(0, 6).join('\n') : 'none')
 await app.close()
+

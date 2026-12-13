@@ -6,6 +6,7 @@ import { extractNotice, summarizeWeek, testConnection, PROMPT_VERSION } from './
 import { recognizeImage, disposeOcr } from './ocr'
 import { extractPdfText, extractPdfFromBuffer } from './pdf'
 import { initSettings, publicSettings, saveSettings, readSettings } from './settings'
+import { initAuth, authState, setup as setupAccount, login as loginAccount, logout as logoutAccount, updateProfile, changePassword, resetAccount, isSignedIn, autoSignInIfUnlocked } from './auth'
 import { detectRelation } from './logic'
 import { parseDue } from './timeparse'
 
@@ -56,9 +57,25 @@ function fail(message: string) {
   return { ok: false as const, error: message }
 }
 
+/** CSV 带 BOM，Excel 直接打开不乱码 */
+function toCsv(rows: any[]): string {
+  if (!rows.length) return '\ufeff'
+  const cols = Object.keys(rows[0])
+  const esc = (v: any): string => {
+    const s = v === null || v === undefined ? '' : String(v)
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const head = cols.join(',')
+  const body = rows.map((r) => cols.map((c) => esc(r[c])).join(',')).join('\n')
+  return `\ufeff${head}\n${body}`
+}
+
 function handle(channel: string, fn: (...args: any[]) => any): void {
   ipcMain.handle(channel, async (_e, ...args) => {
     try {
+      if (!PUBLIC_CHANNELS.has(channel) && !isSignedIn()) {
+        return fail('请先登录本机账户')
+      }
       return ok(await fn(...args))
     } catch (e: any) {
       console.error(`[ipc:${channel}]`, e)
@@ -66,6 +83,18 @@ function handle(channel: string, fn: (...args: any[]) => any): void {
     }
   })
 }
+
+/** 登录前也要能调用的通道：账户本身、窗口按钮、版本信息 */
+const PUBLIC_CHANNELS = new Set([
+  'auth:state',
+  'auth:setup',
+  'auth:login',
+  'auth:resetAccount',
+  'window:minimize',
+  'window:maximize',
+  'window:close',
+  'app:info'
+])
 
 /** 截图类图片先统一放大到合适宽度再送 OCR，中文小字识别率会明显好一些 */
 function preprocessImage(buf: Buffer): Buffer {
@@ -91,6 +120,31 @@ function kindOf(filePath: string): 'image' | 'pdf' | 'text' | 'unknown' {
 }
 
 function registerIpc(): void {
+  // ---------- 本机账户 ----------
+  handle('auth:state', () => authState())
+  handle('auth:setup', (name: string, password: string) => setupAccount(name, password))
+  handle('auth:login', (password: string) => loginAccount(password))
+  handle('auth:logout', () => logoutAccount())
+  handle('auth:update', (patch: any) => updateProfile(patch))
+  handle('auth:changePassword', (current: string, next: string) => changePassword(current, next))
+  handle('auth:resetAccount', () => resetAccount())
+
+  // ---------- 后台管理 ----------
+  handle('admin:snapshot', () => store.adminSnapshot())
+
+  handle('admin:exportTable', async (table: string) => {
+    const rows = store.exportTable(table)
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: '导出表数据',
+      defaultPath: `${table}-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    const csv = toCsv(rows)
+    fs.writeFileSync(result.filePath, csv, 'utf8')
+    return { saved: true, path: result.filePath, rows: rows.length }
+  })
+
   // ---------- 设置 ----------
   handle('settings:get', () => publicSettings())
   handle('settings:save', (patch: any) => {
@@ -384,7 +438,7 @@ function registerIpc(): void {
     chrome: process.versions.chrome,
     dataDir: app.getPath('userData'),
     platform: `${process.platform} ${process.arch}`,
-    settings: readSettings()
+    promptVersion: readSettings().promptVersion
   }))
 
   handle('app:openDataDir', async () => {
@@ -436,6 +490,8 @@ function startReminderLoop(): void {
 
 app.whenReady().then(async () => {
   initSettings(dataDir)
+  initAuth(dataDir)
+  autoSignInIfUnlocked()
   await store.init(dataDir)
   if (process.env.CS_SEED === '1' || (store.noticeCount() === 0 && !process.env.CS_DATA_DIR)) {
     store.seedDemo(false)

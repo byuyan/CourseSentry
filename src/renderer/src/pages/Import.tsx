@@ -29,7 +29,7 @@ interface IngestResult {
 }
 
 export default function ImportPage(): React.ReactElement {
-  const { navigate, reload, toast, settings } = useApp()
+  const { navigate, reload, toast, settings, notices } = useApp()
   const [mode, setMode] = useState<'file' | 'text'>('file')
   const [phase, setPhase] = useState<'idle' | 'reading' | 'preview' | 'extracting'>('idle')
   const [ingest, setIngest] = useState<IngestResult | null>(null)
@@ -124,6 +124,17 @@ export default function ImportPage(): React.ReactElement {
           <h1 className="page-title">导入通知</h1>
           <div className="page-desc">
             截图在本地识别，原文和识别结果都会留档。识别不确定的地方，下一步由你确认。
+          </div>
+          <div className="page-tags">
+            <span>
+              <Icon name="image" size={12} /> 截图 OCR · 本机
+            </span>
+            <span>
+              <Icon name="file" size={12} /> PDF 文本层
+            </span>
+            <span>
+              <Icon name="edit" size={12} /> 粘贴文本
+            </span>
           </div>
         </div>
         <div className="page-actions">
@@ -223,7 +234,7 @@ export default function ImportPage(): React.ReactElement {
           </div>
         ) : null}
 
-        {phase === 'preview' && draft ? (
+        {(phase === 'preview' || phase === 'extracting') && draft ? (
           <div className="ingest-preview">
             <div className="inline" style={{ flexWrap: 'wrap' }}>
               {ingest ? (
@@ -255,11 +266,22 @@ export default function ImportPage(): React.ReactElement {
               </div>
             ) : null}
 
+            {phase === 'extracting' ? (
+              <div className="ocr-progress" style={{ marginTop: 4 }}>
+                <Icon name="sparkles" size={15} />
+                <span>正在抽取任务要素，并交给本地代码换算日期…</span>
+                <div className="progress-track">
+                  <div className="progress-fill" />
+                </div>
+              </div>
+            ) : null}
+
             {ingest ? (
               <textarea
                 className="textarea"
                 style={{ minHeight: 170 }}
                 value={draft}
+                disabled={phase === 'extracting'}
                 onChange={(e) => setDraft(e.target.value)}
               />
             ) : null}
@@ -271,6 +293,7 @@ export default function ImportPage(): React.ReactElement {
               <div className="inline">
                 <Button
                   variant="ghost"
+                  disabled={phase === 'extracting'}
                   onClick={() => {
                     setIngest(null)
                     setDraft('')
@@ -311,6 +334,53 @@ export default function ImportPage(): React.ReactElement {
               </span>
             </div>
           </div>
+        </Card>
+      </div>
+
+      <div style={{ marginTop: 14 }}>
+        <Card className="panel" style={{ padding: 18 }}>
+          <SectionHead
+            title="最近导入"
+            desc="每一条都留了原文和版本，点进去可以回到确认页"
+            action={
+              notices.length ? (
+                <Button size="sm" variant="ghost" onClick={() => navigate('admin')}>
+                  打开数据后台
+                </Button>
+              ) : null
+            }
+          />
+          {notices.length === 0 ? (
+            <div className="import-empty-line">
+              <Icon name="file" size={14} />
+              <span>还没有导入记录。拖一张群通知截图进来，或者点上面的“粘贴文本”试一段。</span>
+            </div>
+          ) : (
+            notices.slice(0, 4).map((n) => (
+              <div key={n.id} className="notice-row" onClick={() => navigate('review', { noticeId: n.id })}>
+                <div className="notice-icon">
+                  <Icon
+                    name={n.source_kind === 'image' ? 'image' : n.source_kind === 'manual' ? 'edit' : 'file'}
+                    size={15}
+                  />
+                </div>
+                <div className="notice-main">
+                  <div className="notice-title">{n.title || n.raw_text.slice(0, 28)}</div>
+                  <div className="notice-meta">
+                    {n.course || '未标课程'} · {n.created_at.slice(5, 10).replace('-', '/')} 导入 · 生成{' '}
+                    {n.task_count || 0} 个任务
+                  </div>
+                </div>
+                {n.status === 'pending' ? (
+                  <Badge tone="warn">待确认</Badge>
+                ) : n.status === 'merged' ? (
+                  <Badge tone="neutral">已合并</Badge>
+                ) : (
+                  <Badge tone="success">已入库</Badge>
+                )}
+              </div>
+            ))
+          )}
         </Card>
       </div>
     </div>
