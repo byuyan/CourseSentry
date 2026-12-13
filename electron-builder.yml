@@ -1,0 +1,44 @@
+appId: com.coursesentry.app
+productName: 课讯哨兵
+copyright: Copyright © 2026 郑宇彬
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asarUnpack:
+  - resources/**
+  # tesseract 的 worker 线程要按真实文件路径 require 依赖，整包 node_modules 一起解出来最稳
+  - node_modules/**
+extraResources:
+  - from: resources/tessdata
+    to: tessdata
+    filter:
+      - '**/*'
+  # 单独拷一份 OCR 核心，避免 asar 里 wasm 读不出来
+  - from: node_modules/tesseract.js-core
+    to: tesseract-core
+    filter:
+      - '**/*'
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: CourseSentry-Setup-${version}.${ext}
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 课讯哨兵
+  uninstallDisplayName: 课讯哨兵 CourseSentry
+  deleteAppDataOnUninstall: false
+  installerLanguages:
+    - zh_CN
+  language: '2052'
+compression: normal

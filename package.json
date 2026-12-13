@@ -1,0 +1,37 @@
+{
+  "name": "coursesentry",
+  "version": "1.0.0",
+  "description": "课讯哨兵 CourseSentry — 把课程通知变成可执行任务的本地桌面应用",
+  "main": "./out/main/index.js",
+  "author": "郑宇彬",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "dist": "electron-vite build && electron-builder --win nsis --x64",
+    "shot": "node e2e/capture.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "4.8.69",
+    "sql.js": "1.13.0",
+    "tesseract.js": "5.1.1"
+  },
+  "devDependencies": {
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@types/node": "22.10.2",
+    "@types/react": "18.3.17",
+    "@types/react-dom": "18.3.5",
+    "@types/sql.js": "1.4.9",
+    "@vitejs/plugin-react": "4.3.4",
+    "electron": "33.3.1",
+    "electron-builder": "25.1.8",
+    "electron-vite": "2.3.0",
+    "playwright-core": "1.49.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "5.7.2",
+    "vite": "5.4.11"
+  }
+}
