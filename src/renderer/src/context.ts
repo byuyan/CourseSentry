@@ -9,6 +9,7 @@ export interface AppState {
   stats: WeekStats | null
   notices: NoticeRow[]
   settings: SettingsPublic | null
+  userName: string
   loading: boolean
   reload: () => Promise<void>
   toast: (message: string, kind?: 'ok' | 'error' | 'info') => void

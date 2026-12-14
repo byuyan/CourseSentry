@@ -37,6 +37,9 @@ export interface ItemRow {
   evidence: string
   confidence: number
   confidence_factors: string
+  ai_steps: string
+  ai_effort_min: number
+  ai_next_action: string
   status: string
   created_at: string
 }
@@ -50,6 +53,9 @@ export interface TaskRow {
   due_at: string | null
   due_text: string
   location: string
+  ai_steps: string
+  ai_effort_min: number
+  ai_next_action: string
   status: 'todo' | 'done'
   priority: number
   remind_at: string | null
@@ -89,7 +95,6 @@ export interface SettingsPublic {
   model: string
   hasKey: boolean
   keyHint: string
-  demoMode: boolean
   privacyMask: boolean
   remindEnabled: boolean
   promptVersion: string
@@ -108,6 +113,9 @@ export interface AiItemResult {
   factors: string[]
   ambiguous: boolean
   reason: string
+  steps: string[]
+  effort_min: number
+  next_action: string
 }
 
 export interface AiExtractResult {

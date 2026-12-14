@@ -42,6 +42,9 @@ export interface ItemRow {
   evidence: string
   confidence: number
   confidence_factors: string
+  ai_steps: string
+  ai_effort_min: number
+  ai_next_action: string
   status: string
   created_at: string
 }
@@ -55,6 +58,9 @@ export interface TaskRow {
   due_at: string | null
   due_text: string
   location: string
+  ai_steps: string
+  ai_effort_min: number
+  ai_next_action: string
   status: string
   priority: number
   remind_at: string | null
@@ -116,6 +122,9 @@ CREATE TABLE IF NOT EXISTS extracted_items (
   evidence TEXT DEFAULT '',
   confidence REAL DEFAULT 0,
   confidence_factors TEXT DEFAULT '',
+  ai_steps TEXT DEFAULT '[]',
+  ai_effort_min INTEGER DEFAULT 0,
+  ai_next_action TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL
 );
@@ -129,6 +138,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   due_at TEXT,
   due_text TEXT DEFAULT '',
   location TEXT DEFAULT '',
+  ai_steps TEXT DEFAULT '[]',
+  ai_effort_min INTEGER DEFAULT 0,
+  ai_next_action TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'todo',
   priority INTEGER DEFAULT 1,
   remind_at TEXT,
@@ -234,8 +246,25 @@ export class Store {
       this.db = new this.SQL.Database()
     }
     this.db.exec(SCHEMA)
+    this.ensureColumns()
     if (!existed && !demo) this.seedDemo(false)
     this.persistNow()
+  }
+
+  /** 老数据库平滑升级：只加列，不丢数据。 */
+  private ensureColumns(): void {
+    const cols = (table: string): string[] =>
+      this.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name)
+    const add = (table: string, column: string, definition: string): void => {
+      if (!cols(table).includes(column)) {
+        this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+      }
+    }
+    for (const table of ['extracted_items', 'tasks']) {
+      add(table, 'ai_steps', "TEXT DEFAULT '[]'")
+      add(table, 'ai_effort_min', 'INTEGER DEFAULT 0')
+      add(table, 'ai_next_action', "TEXT DEFAULT ''")
+    }
   }
 
   private schedulePersist(): void {
@@ -421,14 +450,18 @@ export class Store {
         evidence: it.evidence || '',
         confidence: it.confidence ?? 0,
         confidence_factors: JSON.stringify(it.factors || []),
+        ai_steps: typeof it.ai_steps === 'string' ? it.ai_steps : JSON.stringify(it.steps || []),
+        ai_effort_min: Number(it.ai_effort_min ?? it.effort_min ?? 0) || 0,
+        ai_next_action: it.ai_next_action || it.next_action || '',
         status: 'pending',
         created_at: now()
       }
       this.exec(
-        `INSERT INTO extracted_items (id, notice_id, run_id, kind, title, course, due_text, due_at, precision, location, evidence, confidence, confidence_factors, status, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO extracted_items (id, notice_id, run_id, kind, title, course, due_text, due_at, precision, location, evidence, confidence, confidence_factors, ai_steps, ai_effort_min, ai_next_action, status, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [row.id, row.notice_id, row.run_id, row.kind, row.title, row.course, row.due_text, row.due_at,
-          row.precision, row.location, row.evidence, row.confidence, row.confidence_factors, row.status, row.created_at]
+          row.precision, row.location, row.evidence, row.confidence, row.confidence_factors,
+          row.ai_steps, row.ai_effort_min, row.ai_next_action, row.status, row.created_at]
       )
       created.push(row)
     }
@@ -438,7 +471,7 @@ export class Store {
   updateItem(id: string, patch: any): void {
     const fields: string[] = []
     const params: any[] = []
-    for (const key of ['title', 'course', 'kind', 'due_text', 'due_at', 'precision', 'location', 'evidence', 'status', 'confidence']) {
+    for (const key of ['title', 'course', 'kind', 'due_text', 'due_at', 'precision', 'location', 'evidence', 'status', 'confidence', 'ai_steps', 'ai_effort_min', 'ai_next_action']) {
       if (patch[key] !== undefined) { fields.push(`${key} = ?`); params.push(patch[key]) }
     }
     if (!fields.length) return
@@ -466,8 +499,9 @@ export class Store {
       if (task && first) {
         const before = { due_at: task.due_at, title: task.title }
         this.exec(
-          `UPDATE tasks SET title = ?, due_at = ?, due_text = ?, location = ?, updated_at = ? WHERE id = ?`,
-          [first.title || task.title, first.due_at, first.due_text, first.location || task.location, now(), task.id]
+          `UPDATE tasks SET title = ?, due_at = ?, due_text = ?, location = ?, ai_steps = ?, ai_effort_min = ?, ai_next_action = ?, updated_at = ? WHERE id = ?`,
+          [first.title || task.title, first.due_at, first.due_text, first.location || task.location,
+            first.ai_steps || '[]', first.ai_effort_min || 0, first.ai_next_action || '', now(), task.id]
         )
         this.replaceNoticeText(noticeId, this.one<NoticeRow>(`SELECT * FROM notices WHERE id = ?`, [noticeId])!.raw_text,
           `改期：${before.due_at || '原时间'} → ${first.due_at || '新时间'}`)
@@ -482,9 +516,10 @@ export class Store {
     for (const it of selected) {
       const priority = /考试|闭卷|开卷/.test(it.kind + it.title) ? 2 : 1
       this.exec(
-        `INSERT INTO tasks (id, notice_id, item_id, title, course, due_at, due_text, location, status, priority, remind_at, created_at, updated_at, is_demo)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+        `INSERT INTO tasks (id, notice_id, item_id, title, course, due_at, due_text, location, ai_steps, ai_effort_min, ai_next_action, status, priority, remind_at, created_at, updated_at, is_demo)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
         [uid(), noticeId, it.id, it.title || '未命名任务', it.course || '', it.due_at, it.due_text, it.location,
+          it.ai_steps || '[]', it.ai_effort_min || 0, it.ai_next_action || '',
           'todo', priority, null, now(), now()]
       )
       created++
@@ -528,7 +563,7 @@ export class Store {
     const before = this.one<TaskRow>(`SELECT * FROM tasks WHERE id = ?`, [id])
     const fields: string[] = []
     const params: any[] = []
-    for (const key of ['title', 'course', 'due_at', 'due_text', 'location', 'status', 'priority', 'remind_at']) {
+    for (const key of ['title', 'course', 'due_at', 'due_text', 'location', 'status', 'priority', 'remind_at', 'ai_steps', 'ai_effort_min', 'ai_next_action']) {
       if (patch[key] !== undefined) { fields.push(`${key} = ?`); params.push(patch[key]) }
     }
     if (patch.status === 'done') { fields.push('done_at = ?'); params.push(now()) }
@@ -563,10 +598,11 @@ export class Store {
     }
     if (!before?.id) return null
     this.exec(
-      `INSERT INTO tasks (id, notice_id, item_id, title, course, due_at, due_text, location, status, priority, remind_at, done_at, created_at, updated_at, is_demo)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO tasks (id, notice_id, item_id, title, course, due_at, due_text, location, ai_steps, ai_effort_min, ai_next_action, status, priority, remind_at, done_at, created_at, updated_at, is_demo)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [before.id, before.notice_id, before.item_id, before.title, before.course, before.due_at, before.due_text,
-        before.location, before.status, before.priority, before.remind_at, before.done_at, before.created_at,
+        before.location, before.ai_steps || '[]', before.ai_effort_min || 0, before.ai_next_action || '',
+        before.status, before.priority, before.remind_at, before.done_at, before.created_at,
         before.updated_at, before.is_demo]
     )
     this.audit('task', id, 'restore', { title: before.title })
@@ -658,7 +694,9 @@ export class Store {
       title: '提交《平台经济调研报告》', course: '数字经济概论', kind: '作业',
       due_text: '下周五 23:59', due_at: d(5, 23, 59), precision: 'datetime',
       location: '学习通作业区', evidence: '下周五 23:59 前提交《平台经济调研报告》',
-      confidence: 0.93, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10', '有原文依据 +0.05']
+      confidence: 0.93, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10', '有原文依据 +0.05'],
+      steps: ['翻出调研提纲，补齐平台经济数据', '按课程模板写完 3000 字报告', '导出 PDF 并上传学习通'],
+      effort_min: 180, next_action: '打开调研提纲，先补数据'
     }])
     this.confirmNotice(n1.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n1.id]).map((x) => x.id), 'new')
 
@@ -675,7 +713,9 @@ export class Store {
       title: '实验四上机（Docker 集群）', course: '云计算技术', kind: '实验',
       due_text: '明天下午 3:00', due_at: d(1, 15, 0), precision: 'datetime',
       location: '鉴湖校区实验楼 A-302', evidence: '明天下午 3:00 在鉴湖校区实验楼 A-302 上机',
-      confidence: 0.9, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10']
+      confidence: 0.9, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10'],
+      steps: ['提前看 Docker 镜像和容器命令', '到 A-302 跟老师做完实验四', '整理实验截图和结果'],
+      effort_min: 120, next_action: '先看 Docker 镜像和容器命令'
     }])
     this.confirmNotice(n2.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n2.id]).map((x) => x.id), 'new')
 
@@ -692,7 +732,9 @@ export class Store {
       title: '形势与政策期末考试', course: '形势与政策', kind: '考试',
       due_text: '下下周三上午 9:00', due_at: d(10, 9, 0), precision: 'datetime',
       location: '教四 301', evidence: '下下周三上午 9:00-11:00 在教四 301 闭卷考试',
-      confidence: 0.95, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10', '有原文依据 +0.05']
+      confidence: 0.95, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10', '有原文依据 +0.05'],
+      steps: ['按专题目录过一遍课件', '整理易错概念和公式', '带学生证提前到教四 301'],
+      effort_min: 240, next_action: '打开课件，按专题过一遍'
     }])
     this.confirmNotice(n3.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n3.id]).map((x) => x.id), 'new')
 
@@ -709,7 +751,9 @@ export class Store {
       title: '平台经济专题讲座', course: '数字经济概论', kind: '活动',
       due_text: '明天下午 4:00', due_at: d(1, 16, 0), precision: 'datetime',
       location: '图书馆报告厅', evidence: '改到明天下午 4:00，地点不变（图书馆报告厅）',
-      confidence: 0.88, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10']
+      confidence: 0.88, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有地点 +0.10'],
+      steps: ['确认明天下午 4 点没有别的安排', '提前 10 分钟到图书馆报告厅', '记下老师讲的三个重点'],
+      effort_min: 90, next_action: '先看明天的日程有没有撞车'
     }])
     this.confirmNotice(n4.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n4.id]).map((x) => x.id), 'new')
     this.replaceNoticeText(n4.id, n4.raw_text, '改期：今晚 19:00 → 明天 16:00')
@@ -728,7 +772,9 @@ export class Store {
       due_text: '今晚 21:30', due_at: d(0, 21, 30), precision: 'datetime',
       location: '学习通',
       evidence: '在今晚 21:30 前提交 BP 神经网络实验代码与报告压缩包',
-      confidence: 0.86, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有原文依据 +0.05']
+      confidence: 0.86, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '截止时间精确到分钟 +0.35', '有原文依据 +0.05'],
+      steps: ['先检查代码能不能跑通', '补实验结果图和误差分析', '按“组号-课程名”打包上传'],
+      effort_min: 150, next_action: '先跑一遍 BP 代码'
     }])
     this.confirmNotice(n5.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n5.id]).map((x) => x.id), 'new')
 
@@ -745,7 +791,9 @@ export class Store {
       title: '核对四级报名缴费凭证', course: '大学英语', kind: '作业',
       due_text: '今晚前', due_at: d(-3, 18, 0), precision: 'date',
       location: '学委邮箱', evidence: '缴费凭证请在今晚前发到学委邮箱',
-      confidence: 0.72, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '只精确到日期 +0.22', '有原文依据 +0.05']
+      confidence: 0.72, factors: ['任务名完整 +0.30', '识别到课程 +0.15', '只精确到日期 +0.22', '有原文依据 +0.05'],
+      steps: ['找到四级报名缴费截图', '发到学委邮箱并确认收到'],
+      effort_min: 15, next_action: '翻相册找缴费截图'
     }])
     this.confirmNotice(n6.id, this.all<ItemRow>(`SELECT id FROM extracted_items WHERE notice_id = ?`, [n6.id]).map((x) => x.id), 'new')
     this.exec(`UPDATE tasks SET status = 'done', done_at = ?, is_demo = 1 WHERE notice_id = ?`, [d(-3, 17, 20), n6.id])

@@ -11,6 +11,15 @@ function escapeReg(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+function parseSteps(raw: string): string[] {
+  try {
+    const v = JSON.parse(raw || '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim().length >= 4) : []
+  } catch {
+    return []
+  }
+}
+
 function Highlighted({ text, evidences }: { text: string; evidences: string[] }): React.ReactElement {
   const parts = useMemo(() => {
     const valid = evidences.filter((e) => e && e.trim().length >= 4).sort((a, b) => b.length - a.length)
@@ -180,7 +189,7 @@ export default function Review({
           <h1 className="page-title">{detail.notice.course || '未命名通知'}</h1>
           <div className="page-desc">
             {items.length} 条候选任务 · 原文 {detail.notice.raw_text.length} 字 ·{' '}
-            {run ? `${run.mode === 'demo' ? '演示模式' : run.model} · ${(run.latency_ms / 1000).toFixed(1)}s` : '已归档'}
+            {run ? `${run.model} · ${(run.latency_ms / 1000).toFixed(1)}s` : '已归档'}
           </div>
         </div>
         <div className="page-actions">
@@ -313,6 +322,7 @@ export default function Review({
                 }
               })()
               const checked = selected.includes(item.id)
+              const steps = parseSteps(item.ai_steps)
               return (
                 <Card key={item.id} className="item-card" style={{ ['--i' as any]: idx }}>
                   <div className="item-head">
@@ -388,6 +398,36 @@ export default function Review({
                   </div>
 
                   {item.evidence ? <div className="evidence">依据：{item.evidence}</div> : null}
+
+                  {steps.length ? (
+                    <div className="ai-plan">
+                      <div className="ai-plan-head">
+                        <span className="ai-plan-title">
+                          <Icon name="sparkles" size={13} /> AI 执行拆解
+                        </span>
+                        <span className="ai-plan-estimate">
+                          约 {item.ai_effort_min || 30} 分钟 · {steps.length} 步
+                        </span>
+                      </div>
+                      <ol className="ai-plan-steps">
+                        {steps.map((s, i) => (
+                          <li key={i}>
+                            <span>{i + 1}</span>
+                            {s}
+                          </li>
+                        ))}
+                      </ol>
+                      {item.ai_next_action ? (
+                        <div className="ai-plan-next">
+                          <Icon name="arrowRight" size={12} /> 现在先做：{item.ai_next_action}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="ai-plan is-empty">
+                      <Icon name="alert" size={13} /> 模型这次没给出执行拆解，可以退回上一步重新识别。
+                    </div>
+                  )}
 
                   {factors.length ? (
                     <details>

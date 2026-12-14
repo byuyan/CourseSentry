@@ -64,6 +64,17 @@ function Shell({
   const [notices, setNotices] = useState<NoticeRow[]>([])
   const [settings, setSettings] = useState<SettingsPublic | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    () => localStorage.getItem('cs.sidebar.collapsed') === '1'
+  )
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      localStorage.setItem('cs.sidebar.collapsed', next ? '1' : '0')
+      return next
+    })
+  }, [])
 
   const navigate = useCallback((name: RouteName, params?: any) => {
     setRoute({ name, params })
@@ -95,13 +106,13 @@ function Shell({
   }, [reload])
 
   const state: AppState = useMemo(
-    () => ({ route, navigate, tasks, conflicts, stats, notices, settings, loading, reload, toast }),
-    [route, navigate, tasks, conflicts, stats, notices, settings, loading, reload, toast]
+    () => ({ route, navigate, tasks, conflicts, stats, notices, settings, userName: auth.name, loading, reload, toast }),
+    [route, navigate, tasks, conflicts, stats, notices, settings, auth.name, loading, reload, toast]
   )
 
   const overdueCount = tasks.filter((t) => t.status !== 'done' && t.due_at && new Date(t.due_at).getTime() < Date.now()).length
   const openCount = tasks.filter((t) => t.status !== 'done').length
-  const isDemo = settings?.demoMode ?? true
+  const aiReady = !!settings?.hasKey
   const activeIndex = Math.max(
     0,
     NAV.findIndex((i) => i.name === route.name || (route.name === 'review' && i.name === 'import'))
@@ -109,7 +120,7 @@ function Shell({
 
   return (
     <AppCtx.Provider value={state}>
-      <div className="app" data-page={route.name}>
+      <div className="app" data-page={route.name} data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}>
         <div className="ambient" aria-hidden="true">
           <span className="ambient-a" />
           <span className="ambient-b" />
@@ -125,9 +136,9 @@ function Shell({
             <span className="brand-sub">CourseSentry</span>
           </div>
           <div className="titlebar-right">
-            <span className={cx('title-context', isDemo && 'is-demo')}>
+            <span className={cx('title-context', !aiReady && 'is-demo')}>
               <span className="ctx-dot" />
-              {isDemo ? '演示模式' : '模型已连接'}
+              {aiReady ? '模型已连接' : '模型未配置'}
             </span>
             <span className="brand-sub">{TITLES[route.name]}</span>
             <WinControls />
@@ -135,7 +146,35 @@ function Shell({
         </div>
 
         <div className="shell">
-          <aside className="sidebar">
+          <aside
+            className="sidebar"
+            onPointerMove={(e) => {
+              const el = e.currentTarget
+              const rect = el.getBoundingClientRect()
+              el.style.setProperty('--side-x', `${((e.clientX - rect.left) / rect.width) * 100}%`)
+              el.style.setProperty('--side-y', `${((e.clientY - rect.top) / rect.height) * 100}%`)
+            }}
+            onPointerLeave={(e) => {
+              e.currentTarget.style.setProperty('--side-x', '50%')
+              e.currentTarget.style.setProperty('--side-y', '10%')
+            }}
+          >
+            <span className="sidebar-sheen" aria-hidden="true" />
+            <div className="side-topline">
+              <span className="side-topline-label">导航</span>
+              <button
+                className="side-collapse"
+                onClick={toggleSidebar}
+                aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+                title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+              >
+                <Icon
+                  name="chevronRight"
+                  size={13}
+                  className={cx('side-collapse-icon', sidebarCollapsed && 'is-expanded')}
+                />
+              </button>
+            </div>
             <div className="nav-wrap">
               <div className="nav-pill" style={{ transform: `translateY(${activeIndex * 42}px)` }} />
               {NAV.map((item) => (
@@ -146,9 +185,11 @@ function Shell({
                     (route.name === item.name || (route.name === 'review' && item.name === 'import')) && 'is-active'
                   )}
                   onClick={() => navigate(item.name)}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  aria-label={item.label}
                 >
                   <Icon name={item.icon} size={16} />
-                  <span>{item.label}</span>
+                  <span className="nav-label">{item.label}</span>
                   {item.name === 'tasks' && overdueCount > 0 ? <span className="nav-badge">{overdueCount}</span> : null}
                   {item.name === 'admin' ? <span className="nav-tag">READ</span> : null}
                 </button>

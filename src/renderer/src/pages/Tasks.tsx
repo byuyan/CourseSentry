@@ -43,6 +43,15 @@ const GROUP_LABEL: Record<string, string> = {
   done: '已完成'
 }
 
+function parseSteps(raw: string): string[] {
+  try {
+    const v = JSON.parse(raw || '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim().length >= 4) : []
+  } catch {
+    return []
+  }
+}
+
 export default function Tasks({ initialFilter }: { initialFilter?: Filter }): React.ReactElement {
   const { tasks, reload, toast, navigate, settings, conflicts } = useApp()
   const [filter, setFilter] = useState<Filter>(initialFilter || 'all')
@@ -357,6 +366,7 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
             <Card className="task-list">
               {g.list.map((t) => {
                 const rel = relativeDue(t.due_at)
+                const steps = parseSteps(t.ai_steps)
                 return (
                   <div key={t.id} className={cx('task-row', t.status === 'done' && 'is-done')}>
                     <button
@@ -385,6 +395,11 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
                         {t.location ? (
                           <span>
                             <Icon name="link" size={10} /> {t.location}
+                          </span>
+                        ) : null}
+                        {steps.length ? (
+                          <span className="ai-plan-chip" title={t.ai_next_action || steps[0]}>
+                            <Icon name="sparkles" size={10} /> {steps.length} 步 · 约 {t.ai_effort_min || 30} 分钟
                           </span>
                         ) : null}
                         {t.conflict_label ? (
@@ -454,6 +469,25 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
         {editing ? (
           <div className="hint-line">
             创建于 {editing.created_at.replace('T', ' ')} · 最近修改 {editing.updated_at.replace('T', ' ')}
+          </div>
+        ) : null}
+        {editing && parseSteps(editing.ai_steps).length ? (
+          <div className="ai-plan-drawer">
+            <div className="ai-plan-head">
+              <span className="ai-plan-title">
+                <Icon name="sparkles" size={13} /> AI 执行拆解
+              </span>
+              <span className="ai-plan-estimate">约 {editing.ai_effort_min || 30} 分钟</span>
+            </div>
+            <ol className="ai-plan-steps">
+              {parseSteps(editing.ai_steps).map((s, i) => (
+                <li key={i}>
+                  <span>{i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+            {editing.ai_next_action ? <div className="ai-plan-next">现在先做：{editing.ai_next_action}</div> : null}
           </div>
         ) : null}
       </Drawer>

@@ -19,7 +19,6 @@ export default function Settings({
     baseUrl: '',
     model: '',
     apiKey: '',
-    demoMode: true,
     privacyMask: false,
     remindEnabled: true
   })
@@ -42,7 +41,6 @@ export default function Settings({
       baseUrl: settings.baseUrl,
       model: settings.model,
       apiKey: '',
-      demoMode: settings.demoMode,
       privacyMask: settings.privacyMask,
       remindEnabled: settings.remindEnabled
     })
@@ -58,7 +56,6 @@ export default function Settings({
       await window.api.settings.save({
         baseUrl: form.baseUrl,
         model: form.model,
-        demoMode: form.demoMode,
         privacyMask: form.privacyMask,
         remindEnabled: form.remindEnabled,
         ...(form.apiKey ? { apiKeyPlain: form.apiKey } : {}),
@@ -283,8 +280,15 @@ export default function Settings({
             <Icon name="sparkles" size={15} /> AI 识别
           </div>
           <div className="settings-desc">
-            填地址和 Key；没 Key 就用演示模式。
+            填地址和 Key。没有 Key，导入通知这一步就生成不了任务。
           </div>
+
+          {!settings?.hasKey ? (
+            <div className="warn-strip is-danger" style={{ marginTop: 10 }}>
+              <Icon name="alert" size={15} />
+              <span>当前还没有可用的模型。配好 Key 后，导入页才能解析通知。</span>
+            </div>
+          ) : null}
 
           <div className="form-grid">
             <Field label="Base URL" className="span-2" hint="通常以 /v1 结尾，例如 https://api.openai.com/v1 或你自己的中转地址">
@@ -337,14 +341,6 @@ export default function Settings({
             </div>
           ) : null}
 
-          <div style={{ marginTop: 6 }}>
-            <Switch
-              checked={!!form.demoMode}
-              onChange={(v) => setForm({ ...form, demoMode: v })}
-              label="演示模式"
-              desc="不走模型，结果会标“演示模式”。"
-            />
-          </div>
         </Card>
 
         <Card className="settings-card">

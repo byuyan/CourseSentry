@@ -137,7 +137,7 @@ export default function Admin(): React.ReactElement {
     if (tab === 'notices') return [{ key: 'all', label: '全部' }, { key: 'pending', label: '待确认' }, { key: 'confirmed', label: '已入库' }, { key: 'merged', label: '已合并' }]
     if (tab === 'items') return [{ key: 'all', label: '全部' }, { key: 'pending', label: '待确认' }, { key: 'confirmed', label: '已确认' }, { key: 'ignored', label: '已忽略' }]
     if (tab === 'tasks') return [{ key: 'all', label: '全部' }, { key: 'todo', label: '待办' }, { key: 'done', label: '已完成' }]
-    if (tab === 'runs') return [{ key: 'all', label: '全部' }, { key: 'demo', label: '演示模式' }, { key: 'live', label: '模型' }, { key: 'success', label: '成功' }]
+    if (tab === 'runs') return [{ key: 'all', label: '全部' }, { key: 'demo', label: '旧规则记录' }, { key: 'live', label: '模型' }, { key: 'success', label: '成功' }]
     return []
   }
 
@@ -495,7 +495,7 @@ export default function Admin(): React.ReactElement {
                       <td className="mono muted">{fmtShort(r.created_at)}</td>
                       <td>
                         <span className={cx('mode-chip', r.mode === 'live' ? 'is-live' : 'is-demo')}>
-                          {r.mode === 'live' ? '模型' : '演示'}
+                          {r.mode === 'live' ? '模型' : '旧规则'}
                         </span>
                       </td>
                       <td>
@@ -635,7 +635,7 @@ export default function Admin(): React.ReactElement {
               {(detail.runs ?? []).map((r: any) => (
                 <div key={r.id} className="nd-run">
                   <span className={cx('mode-chip', r.mode === 'live' ? 'is-live' : 'is-demo')}>
-                    {r.mode === 'live' ? '模型' : '演示'}
+                    {r.mode === 'live' ? '模型' : '旧规则'}
                   </span>
                   <div className="nd-run-main">
                     <b className="mono">{r.model}</b>

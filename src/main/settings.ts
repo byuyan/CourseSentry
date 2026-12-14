@@ -16,7 +16,7 @@ const DEFAULTS: StoredSettings = {
   baseUrl: 'https://api.openai.com/v1',
   model: 'gpt-4o-mini',
   apiKey: '',
-  demoMode: true,
+  demoMode: false,
   privacyMask: false,
   remindEnabled: true,
   promptVersion: 'v1.2'
@@ -81,7 +81,6 @@ export function publicSettings(): any {
     model: s.model,
     hasKey: !!s.apiKey,
     keyHint: s.apiKey ? '已保存（加密存储）' : '未配置',
-    demoMode: s.demoMode,
     privacyMask: s.privacyMask,
     remindEnabled: s.remindEnabled,
     promptVersion: s.promptVersion

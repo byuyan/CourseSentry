@@ -36,6 +36,7 @@ export default function ImportPage(): React.ReactElement {
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const aiReady = !!settings?.hasKey
 
   const busy = phase === 'reading' || phase === 'extracting'
 
@@ -103,6 +104,10 @@ export default function ImportPage(): React.ReactElement {
   }
 
   const startExtract = async (): Promise<void> => {
+    if (!settings?.hasKey) {
+      setError('还没有配置模型 API Key。主线就是 AI 解析通知；没有模型，这一步无法生成任务。去「设置 → AI 识别」填好再回来。')
+      return
+    }
     if (draft.trim().length < 6) {
       toast('通知内容太短，至少写一句完整的话', 'error')
       return
@@ -141,14 +146,14 @@ export default function ImportPage(): React.ReactElement {
         <div>
           <h1 className="page-title">导入通知</h1>
           <div className="page-desc">
-            截图丢进来，下一步你来确认。
+            截图丢进来，AI 先拆成能动手的步骤，你再点头。
           </div>
           <div className="page-tags">
             <span>
               <Icon name="image" size={12} /> 截图 OCR · 本机
             </span>
             <span>
-              <Icon name="file" size={12} /> PDF 文本层
+              <Icon name="sparkles" size={12} /> AI 拆解 + 时间估算
             </span>
             <span>
               <Icon name="edit" size={12} /> 粘贴文本
@@ -156,17 +161,29 @@ export default function ImportPage(): React.ReactElement {
           </div>
         </div>
         <div className="page-actions">
-          {settings?.demoMode ? (
-            <Badge tone="warn" icon="info">
-              演示模式：本地规则抽取
-            </Badge>
-          ) : (
+          {aiReady ? (
             <Badge tone="success" icon="sparkles">
               模型：{settings?.model}
+            </Badge>
+          ) : (
+            <Badge tone="warn" icon="alert">
+              未配置模型
             </Badge>
           )}
         </div>
       </div>
+
+      {!aiReady ? (
+        <div className="warn-strip is-danger" style={{ marginBottom: 12 }}>
+          <Icon name="alert" size={15} />
+          <span style={{ flex: 1 }}>
+            还没有配置模型。课讯哨兵的主线是 AI 解析通知，没有模型就不能生成任务。
+          </span>
+          <Button size="sm" variant="default" onClick={() => navigate('settings')}>
+            去设置
+          </Button>
+        </div>
+      ) : null}
 
       <Card className="panel" style={{ padding: 18 }}>
         <SectionHead
@@ -247,12 +264,19 @@ export default function ImportPage(): React.ReactElement {
               <b>这一步没有成功：</b>
               {error}
               <div style={{ marginTop: 4, opacity: 0.85 }}>
-                可以重试，或切到「粘贴文本」把内容贴进来，流程照样能走完。
+                原文还在，检查模型配置或网络后再试。
               </div>
             </div>
-            <Button size="sm" variant="ghost" onClick={() => setError(null)}>
-              知道了
-            </Button>
+            <div className="inline">
+              {!aiReady ? (
+                <Button size="sm" variant="default" onClick={() => navigate('settings')}>
+                  去设置
+                </Button>
+              ) : null}
+              <Button size="sm" variant="ghost" onClick={() => setError(null)}>
+                知道了
+              </Button>
+            </div>
           </div>
         ) : null}
 
@@ -291,7 +315,7 @@ export default function ImportPage(): React.ReactElement {
             {phase === 'extracting' ? (
               <div className="ocr-progress" style={{ marginTop: 4 }}>
                 <Icon name="sparkles" size={15} />
-                <span>正在抽取任务要素，并交给本地代码换算日期…</span>
+                <span>正在抽取任务要素、拆解执行步骤并估算耗时…</span>
                 <div className="progress-track">
                   <div className="progress-fill" />
                 </div>

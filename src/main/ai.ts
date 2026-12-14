@@ -1,8 +1,8 @@
-import { parseDue, hasLooseTimeWord, fmt } from './timeparse'
+import { parseDue, fmt } from './timeparse'
 import { scoreConfidence, ExtractedDraft } from './logic'
 import { getApiKey, readSettings } from './settings'
 
-export const PROMPT_VERSION = 'cs-extract-v1.2'
+export const PROMPT_VERSION = 'cs-extract-v2.0'
 
 export interface AiItem extends ExtractedDraft {
   due_at: string | null
@@ -11,10 +11,14 @@ export interface AiItem extends ExtractedDraft {
   factors: string[]
   ambiguous: boolean
   reason: string
+  /** 模型给出的执行拆解；没有模型就没有这一步，不做本地规则兜底 */
+  steps: string[]
+  effort_min: number
+  next_action: string
 }
 
 export interface AiResult {
-  mode: 'live' | 'demo'
+  mode: 'live'
   provider: string
   model: string
   latencyMs: number
@@ -23,8 +27,8 @@ export interface AiResult {
   raw?: string
 }
 
-const SYSTEM_PROMPT = `你是一个课程通知信息抽取器，服务对象是同时处理多门课通知的大学生。
-你只做一件事：把通知原文里的任务要素抽取成 JSON，不做任何日期换算，不做任何推测。
+const SYSTEM_PROMPT = `你是一个课程通知信息抽取与执行拆解器，服务对象是同时处理多门课通知的大学生。
+你要做两件事：先把通知原文里的任务要素原样抽出来，再把每条任务拆成能直接动手的步骤。
 
 必须遵守：
 1. 只抽取原文明确写出的任务，不要补充原文没有的信息，不要编造。
@@ -32,10 +36,13 @@ const SYSTEM_PROMPT = `你是一个课程通知信息抽取器，服务对象是
 3. 一条通知可能包含多个任务；没有可执行任务的（纯提醒、纯闲聊）返回空数组。
 4. 不确定的字段一律返回空字符串，不要猜。
 5. 改期类通知（出现"改到/调整为/推迟到"）原文通常有两个时间：due_text 只摘"改期之后的新时间"，不要摘原时间。
-6. 只输出 JSON，不要输出 markdown 代码块，不要输出解释。
+6. steps 必须是 2-4 条按顺序执行的具体动作，每条 6-24 字，动词开头；要引用原文里的题号、章节、平台、地点等细节，不要写"打开电脑""认真完成"这种空话。
+7. effort_min 是这条任务预计要花的分钟数，取 5 到 480 的整数；根据任务类型和原文工作量估，不要为了好看乱写；拿不准给 30。
+8. next_action 是现在马上能做的第一个动作，一句话，必须和 steps 的第一条一致或更具体。
+9. 所有内容用中文；只输出 JSON，不要输出 markdown 代码块，不要输出解释。
 
 输出结构：
-{"course":"课程名，没有则空","summary":"一句话概括这条通知","items":[{"title":"动词开头的任务名","kind":"作业|考试|实验|活动|其他","due_text":"原文时间短语","location":"地点，没有则空","evidence":"原文中支持这条任务的那一句话，必须原样摘抄"}]}`
+{"course":"课程名，没有则空","summary":"一句话概括这条通知","items":[{"title":"动词开头的任务名","kind":"作业|考试|实验|活动|其他","due_text":"原文时间短语","location":"地点，没有则空","evidence":"原文中支持这条任务的那一句话，必须原样摘抄","effort_min":45,"steps":["先做 P78 的 3.5-3.8","再做 3.9-3.12 并核对答案","把作业本装进书包，周三课上交"],"next_action":"翻到 P78，先做 3.5-3.8"}]}`
 
 function stripFence(text: string): string {
   return text.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
@@ -55,163 +62,22 @@ function extractJson(text: string): any {
   }
 }
 
-/** 演示模式：不联网的规则抽取器。界面上会明确标注"演示模式"，正式识别请配置模型。 */
-function ruleExtract(rawText: string, anchor: Date): AiResult {
-  const t0 = Date.now()
-  const raw = (rawText || '').replace(/\r/g, '').replace(/([^\n])\n(?!\n)/g, '$1')
-  // 截图 OCR 会把手机状态栏、群名片一起读进来；从第一个"像通知开头"的位置截断
-  const head = raw.search(/【[^】]{2,20}】|各位同学|同学们|老师好|通知[:：]/)
-  const text = head > 0 ? raw.slice(head) : raw
-  const plain = text.replace(/^[@＠]\S+\s*/, '')
+function normalizeSteps(value: any): string[] {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(/\n|；|;/)
+      : []
+  return raw
+    .map((s) => String(s || '').replace(/^\s*(?:[-*·]|\d+[.、)])\s*/, '').trim())
+    .filter((s) => s.length >= 4)
+    .slice(0, 4)
+}
 
-  const courseMatch =
-    text.match(/【([^】]{2,20})】/) ||
-    plain.match(/(?:^|[，。；\s])([\u4e00-\u9fa5]{2,12})(?:课程|这门课)/) ||
-    plain.match(/^([\u4e00-\u9fa5]{2,12})(?:课程|课)/)
-  const course = courseMatch ? courseMatch[1].trim() : ''
-
-  const TIME_SRC = [
-    '(?:(?:本|这|下下|下)?(?:周|星期|礼拜)[一二三四五六日天1-7](?:上午|下午|晚上|中午|凌晨)?\\s*\\d{1,2}\\s*[:：点]\\s*\\d{0,2}\\s*分?)',
-    '(?:(?:本|这|下下|下)?(?:周|星期|礼拜)[一二三四五六日天1-7](?:上午|下午|晚上|中午|凌晨)?)',
-    '(?:\\d{4}\\s*年\\s*)?\\d{1,2}\\s*月\\s*\\d{1,2}\\s*[日号](?:\\s*(?:上午|下午|晚上|中午)?\\s*\\d{1,2}\\s*[:：点]\\s*\\d{0,2}\\s*分?)?',
-    '(?:(?:今|明|后|大后)天(?:上午|下午|晚上|中午)?\\s*\\d{1,2}\\s*[:：点]\\s*\\d{0,2}\\s*分?)',
-    '(?:(?:今|明|后|大后)天)',
-    '(?:(?:今晚|明晚))'
-  ].join('|')
-  const TIME_RE = new RegExp(TIME_SRC, 'g')
-
-  const sentences = text
-    .split(/[。；;\n]/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 6)
-
-  const actionRe = /提交|交|截止|考试|上机|实验|作业|报告|讲座|开会|会议|答辩|展示|汇报|签到|报名|领取|上传|参加/
-  const rescheduleRe = /改到|改至|改为|调整到|调整至|推迟到|延到|提前到/
-  const items: AiItem[] = []
-
-  for (const sentence of sentences) {
-    // 改期通知：原文里有两个时间，真正要用的是"改到之后"的那个
-    const isReschedule = rescheduleRe.test(sentence)
-    let scope = sentence
-    if (isReschedule) {
-      const idx = sentence.search(rescheduleRe)
-      if (idx >= 0) scope = sentence.slice(idx)
-    }
-
-    TIME_RE.lastIndex = 0
-    let timeMatch = TIME_RE.exec(scope)
-    if (!timeMatch) {
-      TIME_RE.lastIndex = 0
-      timeMatch = TIME_RE.exec(sentence)
-    }
-    const isAction = actionRe.test(sentence)
-    if (!timeMatch || !isAction) continue
-    if (items.length >= 4) break
-
-    const dueText = timeMatch[0].replace(/\s+/g, ' ').trim()
-    const parsed = parseDue(dueText, anchor)
-
-    const stripPrefix = (s: string): string =>
-      s
-        .replace(/^【[^】]{1,24}】/, '')
-        .replace(/^[@＠]\S+\s*/, '')
-        .replace(/^(各位同学好|各位同学|同学们|大家好|请注意)[，,、\s]*/, '')
-        .trim()
-
-    const clauses = sentence.split(/[，,]/).map(stripPrefix).filter(Boolean)
-    const timeClause = clauses.find((c) => {
-      TIME_RE.lastIndex = 0
-      return TIME_RE.test(c)
-    })
-    const actionClause = clauses.find((c) => actionRe.test(c))
-    const core = timeClause || actionClause || clauses[0] || sentence
-
-    let title = core
-      .replace(new RegExp(TIME_SRC, 'g'), '')
-      .replace(/^(请在|请于|请|需在|需要|需|并于|于|在)/, '')
-      .replace(/^前(?=[把交提上完做发])/, '')
-      .replace(/^前/, '')
-      .replace(/(原定|定于|暂定)\s*$/, '')
-      .replace(/[。；;：:、\s]+$/, '')
-      .trim()
-
-    if (title.length < 5) {
-      title = (actionClause || core)
-        .replace(new RegExp(TIME_SRC, 'g'), '')
-        .replace(/^前(?=[把交提上完做发])/, '')
-        .trim()
-    }
-
-    // 改期通知：原文往往不重复活动全名，用"课程 + 讲座（改期）"给出一个能认出来的任务名
-    if (isReschedule) {
-      const subject = plain
-        .replace(/^[@＠]\S+\s*/, '')
-        .replace(/原定[\s\S]*$/, '')
-        .replace(/^【[^】]*】/, '')
-        .replace(/课程$/, '')
-        .trim()
-      if (subject.length >= 2 && subject.length <= 18) {
-        title = /讲座/.test(sentence) ? `${subject}讲座（改期）` : `${subject}（改期）`
-      }
-    }
-
-    if (title.length > 42) title = title.slice(0, 42)
-    if (!title) title = sentence.slice(0, 24)
-
-    // "第三章作业：前把 P78 习题…"这类结构，冒号前才是任务名
-    const colonCut = title.match(/^(.{3,22})[：:]\s*(?:前?把|请|需|要|将|按|于)/)
-    if (colonCut) title = colonCut[1].trim()
-
-    const kind = /考试|闭卷|开卷|补考/.test(sentence)
-      ? '考试'
-      : /实验|上机|Docker/i.test(sentence)
-        ? '实验'
-        : /讲座|报告会|活动|比赛|答辩/.test(sentence)
-          ? '活动'
-          : '作业'
-
-    let location = ''
-    const locParen = sentence.match(/地点[^（(]{0,8}[（(]([^）)]{2,20})[）)]/)
-    const loc1 = sentence.match(/地点\s*[:：]?\s*(?:为|在)?\s*([^，。；\n（）()]{2,28})/)
-    const loc2 = sentence.match(/(?:在|于)\s*([^，。；\n]{2,28}?)(?=上机|上课|考试|闭卷|开卷|举行|集合|签到|开会|进行|参加)/)
-    if (locParen) {
-      location = locParen[1].trim()
-    } else if (loc1) {
-      location = loc1[1].replace(/^(不变|待定)[，,]?/, '').trim()
-    } else if (loc2) {
-      location = loc2[1].trim()
-    }
-
-    const draft: ExtractedDraft = {
-      title,
-      course,
-      kind,
-      due_text: dueText,
-      location,
-      evidence: sentence.length > 80 ? sentence.slice(0, 80) : sentence
-    }
-    const scored = scoreConfidence(draft, parsed, text)
-    items.push({
-      ...draft,
-      due_at: parsed.iso,
-      precision: parsed.precision,
-      confidence: scored.score,
-      factors: scored.factors,
-      ambiguous: parsed.ambiguous,
-      reason: parsed.reason
-    })
-  }
-
-  return {
-    mode: 'demo',
-    provider: '本地规则',
-    model: 'rule-demo',
-    latencyMs: Date.now() - t0,
-    summary: items.length
-      ? `从通知里找到 ${items.length} 个可执行任务（演示模式：本地规则抽取，未调用模型）`
-      : '这条通知里没有找到明确的可执行任务（演示模式）',
-    items
-  }
+function clampEffort(value: any): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(5, Math.min(480, Math.round(n)))
 }
 
 async function callChat(messages: any[], baseUrl: string, model: string, key: string, timeoutMs = 45000): Promise<string> {
@@ -259,8 +125,8 @@ export async function extractNotice(rawText: string, postedAt?: string): Promise
   const key = getApiKey()
   const anchor = postedAt ? new Date(postedAt) : new Date()
 
-  if (settings.demoMode || !key) {
-    return ruleExtract(rawText, anchor)
+  if (!key) {
+    throw new Error('还没有配置模型 API Key。课讯哨兵的主线是 AI 解析通知，未配置模型就无法生成任务。请到「设置 → AI 识别」里填写。')
   }
 
   const t0 = Date.now()
@@ -301,6 +167,7 @@ export async function extractNotice(rawText: string, postedAt?: string): Promise
     }
     const parsed = parseDue(draft.due_text, anchor)
     const scored = scoreConfidence(draft, parsed, rawText)
+    const steps = normalizeSteps(it.steps)
     return {
       ...draft,
       due_at: parsed.iso,
@@ -308,7 +175,10 @@ export async function extractNotice(rawText: string, postedAt?: string): Promise
       confidence: scored.score,
       factors: scored.factors,
       ambiguous: parsed.ambiguous,
-      reason: parsed.reason
+      reason: parsed.reason,
+      steps,
+      effort_min: clampEffort(it.effort_min),
+      next_action: String(it.next_action || steps[0] || '').trim()
     }
   })
 
@@ -337,7 +207,7 @@ export async function summarizeWeek(stats: any): Promise<{ mode: string; text: s
     return parts.join('')
   }
 
-  if (settings.demoMode || !key) {
+  if (!key) {
     return { mode: 'demo', text: fallback() }
   }
 
@@ -376,6 +246,6 @@ export async function testConnection(): Promise<{ ok: boolean; message: string; 
     )
     return { ok: true, message: `连接成功：${content.slice(0, 20)}`, latencyMs: Date.now() - t0, model: settings.model }
   } catch (e: any) {
-    return { ok: false, message: e.message || '连接失败', latencyMs: Date.now() - t0 }
+    return { ok: false, message: e.message || '连接失败', latencyMs: 0 }
   }
 }

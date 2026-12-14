@@ -42,7 +42,7 @@ function Countdown({ dueAt, now }: { dueAt: string; now: number }): React.ReactE
 }
 
 export default function Dashboard(): React.ReactElement {
-  const { tasks, stats, notices, navigate, reload, toast } = useApp()
+  const { tasks, stats, notices, navigate, reload, toast, userName } = useApp()
 
   const openTasks = tasks
     .filter((t) => t.status !== 'done' && !!t.due_at)
@@ -66,7 +66,7 @@ export default function Dashboard(): React.ReactElement {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1 className="page-title">{greeting()}，宇彬</h1>
+          <h1 className="page-title">{greeting()}，{userName}</h1>
           <div className="page-desc">{todayLabel()} · 今天先做哪几件，心里有数。</div>
         </div>
         <div className="page-actions">
@@ -147,6 +147,11 @@ export default function Dashboard(): React.ReactElement {
                   ) : null}
                   {next.conflict_label ? <Badge tone="danger">时间冲突</Badge> : null}
                 </div>
+                {next.ai_next_action ? (
+                  <div className="hero-next">
+                    <Icon name="sparkles" size={12} /> 现在先做：{next.ai_next_action}
+                  </div>
+                ) : null}
               </>
             ) : (
               <>
