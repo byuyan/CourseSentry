@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #eef1f6; color: #152033; }
+  .sheet { width: 1600px; padding: 54px 64px; background: #eef1f6; }
+  .title { font-size: 32px; font-weight: 700; letter-spacing: -.5px; }
+  .sub { margin-top: 8px; font-size: 15px; color: #68758c; }
+  .legend { display: flex; gap: 18px; margin-top: 16px; font-size: 12px; color: #68758c; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; }
+  .mods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 34px; }
+  .mod { background: #fff; border: 1px solid #dce3ee; border-radius: 16px; padding: 20px 20px 18px; box-shadow: 0 10px 26px rgba(21,32,51,.05); }
+  .mod.hl { grid-column: span 2; }
+  .mod-head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #edf1f7; }
+  .num { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
+  .mod-title { font-size: 17px; font-weight: 700; }
+  .items { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .item { font-size: 12.5px; color: #3c4960; line-height: 1.5; padding-left: 14px; position: relative; }
+  .item::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: #a9b5c8; position: absolute; left: 2px; top: 8px; }
+  .flow { margin-top: 34px; background: #fff; border: 1px solid #dce3ee; border-radius: 18px; padding: 34px; }
+  .row { display: flex; align-items: stretch; gap: 10px; }
+  .box { flex: 1; border-radius: 12px; border: 1px solid #dfe6f0; padding: 15px 15px 14px; background: #f9fbff; min-height: 92px; }
+  .box .k { font-size: 10px; letter-spacing: 1px; color: #8995a9; font-weight: 600; }
+  .box .n { margin-top: 6px; font-size: 14px; font-weight: 700; }
+  .box .d { margin-top: 5px; font-size: 11.5px; color: #68758c; line-height: 1.45; }
+  .arrow { width: 34px; display: grid; place-items: center; color: #98a6ba; font-size: 20px; }
+  .box.blue { background: #eef3ff; border-color: #cbd9ff; }
+  .box.violet { background: #f2efff; border-color: #d8cffc; }
+  .box.green { background: #edf8f2; border-color: #c9e8d8; }
+  .box.amber { background: #fff8eb; border-color: #f0dfb9; }
+  .split { display: flex; gap: 10px; margin-top: 10px; }
+  .mini { flex: 1; border-radius: 10px; padding: 11px 12px; font-size: 11.5px; color: #5a667a; background: #f7f9fc; border: 1px dashed #ccd6e4; }
+  .mini b { color: #2c3850; }
+  .end { margin-top: 14px; display: flex; gap: 10px; align-items: center; font-size: 12px; color: #68758c; }
+  .end .pill { padding: 6px 11px; border-radius: 99px; background: #fff; border: 1px solid #dfe6f0; }
+  .foot { margin-top: 20px; font-size: 11px; color: #8a96a9; }
+</style>
+</head>
+<body>
+<div class="sheet" id="functions">
+  <div class="title">课讯哨兵 · 功能结构</div>
+  <div class="sub">七个模块，本地数据库和统一 IPC 把它们串成一条闭环；账户门禁在主进程拦截，后台只读。</div>
+  <div class="legend">
+    <span><i class="dot" style="background:#2b59e8"></i>录入与识别</span>
+    <span><i class="dot" style="background:#7a5cf0"></i>任务与复盘</span>
+    <span><i class="dot" style="background:#2f7b5f"></i>账户与数据</span>
+  </div>
+  <div class="mods">
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#2b59e8">1</span><span class="mod-title">录入</span></div>
+      <div class="items">
+        <div class="item">拖拽截图 / 选择文件</div>
+        <div class="item">粘贴文本 / 读剪贴板</div>
+        <div class="item">文本型 PDF 取文</div>
+        <div class="item">本地 OCR 与原文修正</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#2b59e8">2</span><span class="mod-title">识别</span></div>
+      <div class="items">
+        <div class="item">模型 / 规则抽取</div>
+        <div class="item">本地日期换算</div>
+        <div class="item">字段置信度与依据</div>
+        <div class="item">改期 / 重复判断，人工确认</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#7a5cf0">3</span><span class="mod-title">任务</span></div>
+      <div class="items">
+        <div class="item">分组、筛选、搜索</div>
+        <div class="item">完成、编辑、删除与撤销</div>
+        <div class="item">冲突检测、原文回看</div>
+        <div class="item">导出 .ics 日历</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#7a5cf0">4</span><span class="mod-title">复盘</span></div>
+      <div class="items">
+        <div class="item">本周四个数字</div>
+        <div class="item">这周先做哪三件</div>
+        <div class="item">七天节奏图、冲突清单</div>
+        <div class="item">复制 / 模型写周报</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#2f7b5f">5</span><span class="mod-title">账户</span></div>
+      <div class="items">
+        <div class="item">首次建号、登录、退出锁定</div>
+        <div class="item">多账户切换、新建、删除</div>
+        <div class="item">改密码、忘记密码重设</div>
+        <div class="item">每个账户独立数据目录</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#2f7b5f">6</span><span class="mod-title">后台</span></div>
+      <div class="items">
+        <div class="item">七张表浏览与搜索</div>
+        <div class="item">通知详情抽屉</div>
+        <div class="item">审计日志、AI 运行</div>
+        <div class="item">CSV 导出（只读）</div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="mod-head"><span class="num" style="background:#2f7b5f">7</span><span class="mod-title">设置</span></div>
+      <div class="items">
+        <div class="item">模型地址、Key、模型名</div>
+        <div class="item">演示模式</div>
+        <div class="item">提醒开关与测试通知</div>
+        <div class="item">数据导出、备份、清空</div>
+      </div>
+    </div>
+    <div class="mod" style="background:#152033; border-color:#152033">
+      <div class="mod-head" style="border-color:#2b3850"><span class="num" style="background:#7e97ff">DB</span><span class="mod-title" style="color:#fff">本地数据</span></div>
+      <div class="items">
+        <div class="item" style="color:#c3cee0">SQLite 七张表：sources、notices、notice_versions、extracted_items、tasks、audit_logs、ai_runs</div>
+        <div class="item" style="color:#c3cee0">账户注册表 accounts.json，独立数据目录</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">设计稿与 v1.2.0 成品一致；模块之间不直接互相调用，统一通过主进程 IPC 和本地数据库协作。</div>
+</div>
+<div class="sheet" id="ai">
+  <div class="title">课讯哨兵 · AI 流程与控制权</div>
+  <div class="sub">模型只做语义抽取；日期、查重、冲突、落库由代码决定；不确定的地方停下来等人确认。</div>
+  <div class="flow">
+    <div class="row">
+      <div class="box blue"><div class="k">INPUT</div><div class="n">截图 / PDF / 文本</div><div class="d">拖拽、选择文件、粘贴或读剪贴板</div></div>
+      <div class="arrow">→</div>
+      <div class="box blue"><div class="k">CODE</div><div class="n">读文件 + 本地 OCR</div><div class="d">tesseract.js chi_sim；PDF 只取文本层。失败保留原文</div></div>
+      <div class="arrow">→</div>
+      <div class="box violet"><div class="k">MODEL</div><div class="n">语义抽取</div><div class="d">只输出任务名、时间短语原文、地点、依据句；强制 JSON</div></div>
+      <div class="arrow">→</div>
+      <div class="box green"><div class="k">CODE</div><div class="n">日期换算 + 查重</div><div class="d">把「下周五 23:59」换成具体日期；比对已有通知</div></div>
+    </div>
+    <div class="split">
+      <div class="mini"><b>模型失败：</b>超时 / 401 / 429 / JSON 不合法 → 回退本地规则，界面标注“演示模式”，原文和已编辑内容不丢。</div>
+      <div class="mini"><b>日期失败：</b>没有明确日期或“另行通知” → 留空并标成待确认，不猜。</div>
+      <div class="mini"><b>重复 / 改期：</b>只给建议，不自动合并；由人选择新任务、改期或跳过。</div>
+    </div>
+    <div class="row" style="margin-top:22px">
+      <div class="box amber"><div class="k">HUMAN</div><div class="n">逐条确认</div><div class="d">改字段、勾选要生成的任务；低置信度必须看一眼</div></div>
+      <div class="arrow">→</div>
+      <div class="box green"><div class="k">CODE</div><div class="n">写入 SQLite</div><div class="d">任务、通知版本、审计日志、AI 运行记录一起落库</div></div>
+      <div class="arrow">→</div>
+      <div class="box blue"><div class="k">OUTPUT</div><div class="n">任务板 / 提醒 / 周报</div><div class="d">冲突检测、24h 与 2h 提醒、先做哪三件、导出 .ics</div></div>
+    </div>
+    <div class="end"><span class="pill">结束条件：人确认并落库</span><span class="pill">模型不推算日期</span><span class="pill">任何失败都可退回文本或演示模式</span></div>
+  </div>
+  <div class="foot">流程图对应作品说明文档「AI 流程设计」一节；控制权划分是这一版最核心的设计决定。</div>
+</div>
+<div class="sheet" id="screens">
+  <div class="title">课讯哨兵 · 界面与导航</div>
+  <div class="sub">登录页是门禁，进去后七个页面通过左侧导航切换；空状态、错误提示、加载与成功反馈都有固定落点。</div>
+  <div class="flow">
+    <div class="row">
+      <div class="box violet"><div class="k">GATE</div><div class="n">登录 / 建号</div><div class="d">账户卡、切换、新建、忘记密码重设；未登录不挂载主界面</div></div>
+      <div class="arrow">→</div>
+      <div class="box blue"><div class="k">01</div><div class="n">战情总览</div><div class="d">倒计时、四个数字、冲突横幅、接下来要交的清单</div></div>
+      <div class="arrow">→</div>
+      <div class="box blue"><div class="k">02</div><div class="n">导入通知</div><div class="d">拖拽 / 文件 / 粘贴 / 剪贴板；空状态给样例入口</div></div>
+      <div class="arrow">→</div>
+      <div class="box amber"><div class="k">03</div><div class="n">识别确认</div><div class="d">字段可改、依据高亮、改期与重复由人拍板</div></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <div class="box violet"><div class="k">04</div><div class="n">任务板</div><div class="d">分组、筛选、搜索、编辑、删除撤销、导出 .ics</div></div>
+      <div class="arrow">→</div>
+      <div class="box green"><div class="k">05</div><div class="n">周报与复盘</div><div class="d">四个数字、先做哪三件、节奏图、冲突清单</div></div>
+      <div class="arrow">→</div>
+      <div class="box green"><div class="k">06</div><div class="n">后台管理</div><div class="d">七张表只读、通知详情抽屉、审计与 AI 运行</div></div>
+      <div class="arrow">→</div>
+      <div class="box violet"><div class="k">07</div><div class="n">设置</div><div class="d">账户与安全、模型配置、提醒、数据目录、导出</div></div>
+    </div>
+    <div class="split" style="margin-top:22px">
+      <div class="mini"><b>空状态：</b>首页无数据给三步引导；任务板无数据指向导入；后台无匹配给“没有找到”；周报无数据不画空图。</div>
+      <div class="mini"><b>错误提示：</b>未填 Key / 401 / 429 / 超时分别在设置页给出原因；OCR 失败保留原文；账户错误在按钮下方抖动提示。</div>
+      <div class="mini"><b>反馈：</b>按钮内有加载态；保存、删除、导出成功给 toast；删除后出现 10 秒撤销条；任何失败不清空已输入内容。</div>
+    </div>
+    <div class="end"><span class="pill">字体：Segoe UI / 微软雅黑</span><span class="pill">正文 14 / 辅助 12 / 标题 20–28</span><span class="pill">间距基数 4px，卡片内 20，模块间 28</span><span class="pill">七个页面各一套主色</span></div>
+  </div>
+  <div class="foot">原型对应作品说明文档「界面与导航」一节；v1.2.0 成品截图见 shots/v12-*.png。</div>
+</div>
+</body>
+</html>
