@@ -403,6 +403,15 @@ export default function Settings({
                 </div>
               </div>
 
+              {evalReport.cases.some((c) => c.error) ? (
+                <div className="warn-strip is-danger" style={{ marginTop: 10 }}>
+                  <Icon name="alert" size={15} />
+                  <span>
+                    本次有 {evalReport.cases.filter((c) => c.error).length} 条调用失败（多为接口限流），下面总分不完整；建议等一会儿重新跑，别拿这次结果下结论。
+                  </span>
+                </div>
+              ) : null}
+
               <div className="eval-metrics">
                 {[
                   ['课程', evalReport.baseline.course, evalReport.ai.course],

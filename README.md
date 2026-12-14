@@ -46,7 +46,7 @@ npm run dist     # 打包 Windows 安装程序（release/）
 
 环境：Node.js 18+，Windows 10/11 x64。
 
-安装包：`release/CourseSentry-Setup-1.2.0.exe`（138,914,052 字节，约 139 MB，SHA256 `CB32185DA791F3994AE1E4E64FBA020DC65F8148CC896B5B51868402A501DFDF`）。装完从桌面或开始菜单打开，第一次先建一个本机账户，之后直接进首页。
+安装包：`release/CourseSentry-Setup-1.2.0.exe`（138,914,149 字节，约 139 MB，SHA256 `3D545A3AF01B522CDCB95BC9B926FD71E52136E5FF0081610A6640B867F41EF0`）。装完从桌面或开始菜单打开，第一次先建一个本机账户，之后直接进首页。
 
 ## 数据在哪
 
