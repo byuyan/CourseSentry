@@ -373,7 +373,7 @@ picture(doc, 'v12-11-empty-dashboard.png', '图 13  首次打开：引导、示�
 heading(doc, '四、安装与运行', 1)
 body(doc, '支持 Windows 10/11 64 位。安装包为 CourseSentry-Setup-1.2.0.exe，双击后按向导选择安装目录，默认安装到当前用户目录，不需要管理员权限。安装完成后桌面和开始菜单会出现“课讯哨兵”。')
 picture(doc, 'v12-15-packaged-dashboard.png', '图 14  安装版启动：打包后的应用可直接运行，登录后进入主界面')
-body(doc, '首次启动约 3 秒进入建号页，建好账户后进入主界面，自带示例数据。实测静默安装 41.8 秒，新安装目录首次启动到窗口 2.3 秒，装完到能操作约 44 秒，低于课程要求的 1 分钟。若要接入真实模型：设置 → 填写 Base URL、模型名、API Key → 测试连接。没有 Key 时导入页直接挡住，不生成任务；这不是故障，是这版刻意把 AI 设成主线的必经步骤。')
+body(doc, '首次启动约 3 秒进入建号页，建好账户后进入主界面，自带示例数据。实测静默安装 34.9 秒，新安装目录首次启动到窗口 2.3 秒，装完到能操作约 37 秒，低于课程要求的 1 分钟。若要接入真实模型：设置 → 填写 Base URL、模型名、API Key → 保存设置 → 测试连接。没有 Key 时导入页直接挡住，不生成任务；这不是故障，是这版刻意把 AI 设成主线的必经步骤。')
 body(doc, '安装版里也实测了 OCR：截图导入后语言包从应用资源解出，worker 能启动，一张群通知截图识别出 93% 置信度，没有出现“语言包被当 URL”的打包问题。')
 picture(doc, 'v12-16-packaged-ocr.png', '图 15  安装版 OCR：在打包环境中识别成功，置信度 93%')
 body(doc, '数据保存在 %APPDATA%\\CourseSentryData：第一个账户的 coursesentry.db 在根目录，后续账户在 accounts\\<id>\\coursesentry.db；账户注册表是 accounts.json，模型设置在 settings.json，Chromium 缓存在 chromium 子目录，OCR 语言缓存在 tess-cache。设置页可以直接打开当前账户的数据目录，卸载应用不会删除数据。旧版 auth.json 会在首次启动时自动迁移成一个 legacy 账户，原数据库继续留在根目录，升级不会把已有通知冲掉。')

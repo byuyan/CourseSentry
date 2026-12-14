@@ -85,7 +85,13 @@ async function callChat(messages: any[], baseUrl: string, model: string, key: st
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const body: any = { model, messages, temperature: 0.1, response_format: { type: 'json_object' } }
+    const isKimi = /moonshot|kimi/i.test(baseUrl) || /kimi/i.test(model)
+    const body: any = {
+      model,
+      messages,
+      temperature: isKimi ? 1 : 0.1,
+      response_format: { type: 'json_object' }
+    }
     let res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -93,7 +99,8 @@ async function callChat(messages: any[], baseUrl: string, model: string, key: st
       signal: controller.signal as any
     })
     if (res.status === 400) {
-      // 部分兼容服务不支持 response_format，退一步再试
+      // 部分兼容服务不支持 response_format，或只接受 temperature=1；退一步再试
+      body.temperature = 1
       delete body.response_format
       res = await fetch(url, {
         method: 'POST',
