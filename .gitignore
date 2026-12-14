@@ -4,3 +4,21 @@ release/
 *.log
 .DS_Store
 Thumbs.db
+
+# 作业要求提取文本与本地测试日志（不进公开仓库）
+docs/_requirements_paras.txt
+docs/_requirements_tables.txt
+docs/_check*.log
+
+# 过程截图（保留 v12-01 至 v12-32 正式编号）
+shots/v12-after-switch-click.png
+shots/v12-dashboard.png
+shots/v12-dashboard-second.png
+shots/v12-login-accounts.png
+shots/v12-login-setup.png
+shots/v12-login-two-accounts.png
+shots/v12-settings-accounts.png
+shots/v12-settings-two-accounts.png
+shots/v12-switched-back.png
+shots/v12-task-undo.png
+shots/v12-weekly-top3.png
