@@ -55,6 +55,7 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
   const [form, setForm] = useState<any>({})
   const [saving, setSaving] = useState(false)
   const [deletedTask, setDeletedTask] = useState<TaskRow | null>(null)
+  const [completing, setCompleting] = useState<TaskRow | null>(null)
 
   useEffect(() => {
     if (initialFilter) setFilter(initialFilter)
@@ -92,13 +93,29 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
     return order.filter((k) => map.has(k)).map((k) => ({ key: k, list: map.get(k)! }))
   }, [filtered])
 
-  const toggle = async (id: string): Promise<void> => {
+  const toggle = async (id: string, message: string): Promise<boolean> => {
     try {
       await window.api.tasks.toggle(id)
       await reload()
+      toast(message)
+      return true
     } catch (e: any) {
       toast(e.message, 'error')
+      return false
     }
+  }
+
+  const handleCheck = async (t: TaskRow): Promise<void> => {
+    if (t.status === 'done') {
+      await toggle(t.id, '已恢复为待办')
+      return
+    }
+    setCompleting(t)
+  }
+
+  const confirmComplete = async (): Promise<void> => {
+    if (!completing) return
+    if (await toggle(completing.id, '已标记完成')) setCompleting(null)
   }
 
   const openEdit = (t: TaskRow): void => {
@@ -344,8 +361,8 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
                   <div key={t.id} className={cx('task-row', t.status === 'done' && 'is-done')}>
                     <button
                       className="task-check"
-                      onClick={() => toggle(t.id)}
-                      aria-label={t.status === 'done' ? '恢复为待办' : '标记完成'}
+                      onClick={() => handleCheck(t)}
+                      aria-label={t.status === 'done' ? '恢复为待办' : '标记完成，需确认'}
                     >
                       <Icon name="check" size={11} strokeWidth={2.6} />
                     </button>
@@ -453,6 +470,27 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
             </Button>
             <Button variant="danger" icon="trash" onClick={doDelete}>
               确认删除
+            </Button>
+          </>
+        }
+      />
+
+      <Modal
+        open={!!completing}
+        title="这条任务做完了？"
+        desc={
+          completing
+            ? `「${completing.title}」会移到“已完成”。记录不会丢，点错了再点一次就能恢复。`
+            : ''
+        }
+        onClose={() => setCompleting(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCompleting(null)}>
+              还没做完
+            </Button>
+            <Button variant="primary" icon="check" onClick={confirmComplete}>
+              确认完成
             </Button>
           </>
         }
