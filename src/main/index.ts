@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Notification, nativeImage, 
 import path from 'node:path'
 import fs from 'node:fs'
 import { store } from './db'
-import { extractNotice, summarizeWeek, testConnection, PROMPT_VERSION } from './ai'
+import { extractNotice, summarizeWeek, testConnection, planTonight, PROMPT_VERSION, PLAN_PROMPT_VERSION } from './ai'
+import { runRulesVsAiEval } from './aiEval'
 import { recognizeImage, disposeOcr } from './ocr'
 import { extractPdfText, extractPdfFromBuffer } from './pdf'
 import { initSettings, publicSettings, saveSettings, readSettings } from './settings'
@@ -506,6 +507,28 @@ function registerIpc(): void {
   // ---------- 统计与数据 ----------
   handle('stats:week', () => store.weekStats())
   handle('ai:weekSummary', async (stats: any) => summarizeWeek(stats))
+  handle('ai:planTonight', async (availableMin: number) => {
+    const t0 = Date.now()
+    const { tasks } = store.listTasks()
+    const open = tasks.filter((t) => t.status !== 'done')
+    const result = await planTonight(open, availableMin)
+    const runId = store.logAiRun({
+      noticeId: null,
+      provider: result.provider,
+      model: result.model,
+      mode: result.mode,
+      promptVersion: PLAN_PROMPT_VERSION,
+      inputChars: JSON.stringify(open).length,
+      output: result,
+      status: 'success',
+      latencyMs: Date.now() - t0
+    })
+    store.audit('app', 'tonight_plan', 'ai_plan', {
+      model: result.model, blocks: result.blocks.length, minutes: availableMin, runId
+    })
+    return { ...result, runId }
+  })
+  handle('ai:evalRules', async () => runRulesVsAiEval())
 
   handle('data:export', async () => {
     const result = await dialog.showSaveDialog(mainWindow!, {

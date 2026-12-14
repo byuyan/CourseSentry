@@ -3,6 +3,7 @@ import { scoreConfidence, ExtractedDraft } from './logic'
 import { getApiKey, readSettings } from './settings'
 
 export const PROMPT_VERSION = 'cs-extract-v2.0'
+export const PLAN_PROMPT_VERSION = 'cs-plan-v1.0'
 
 export interface AiItem extends ExtractedDraft {
   due_at: string | null
@@ -236,6 +237,163 @@ export async function summarizeWeek(stats: any): Promise<{ mode: string; text: s
     return { mode: 'live', text: stripFence(content).trim() }
   } catch (e: any) {
     return { mode: 'demo', text: `${fallback()}（模型调用失败，以上为本地统计：${e.message}）` }
+  }
+}
+
+export interface TonightTaskInput {
+  id: string
+  title: string
+  course: string
+  due_at: string | null
+  due_text: string
+  ai_effort_min: number
+  ai_next_action: string
+  conflict_label?: string
+}
+
+export interface TonightBlock {
+  start: string
+  end: string
+  taskId: string
+  title: string
+  action: string
+  reason: string
+}
+
+export interface TonightPlan {
+  mode: 'live'
+  provider: string
+  model: string
+  latencyMs: number
+  headline: string
+  blocks: TonightBlock[]
+  closing: string
+  raw?: string
+}
+
+function minuteLabel(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function parseClock(text: string): number | null {
+  const m = String(text || '').match(/^(\d{1,2}):(\d{2})$/)
+  if (!m) return null
+  const h = Number(m[1])
+  const min = Number(m[2])
+  if (h > 23 || min > 59) return null
+  return h * 60 + min
+}
+
+/**
+ * 今晚冲刺计划：模型只负责在给定时间窗里排顺序，任务标题和 id 必须来自本地任务表，
+ * 时间窗合法性、是否重叠由代码再校验，避免模型编造任务或排到半夜。
+ */
+export async function planTonight(tasks: TonightTaskInput[], availableMin = 120): Promise<TonightPlan> {
+  const settings = readSettings()
+  const key = getApiKey()
+  if (!key) {
+    throw new Error('还没有配置模型 API Key。今晚的冲刺计划需要模型来排；请到「设置 → AI 识别」填好再回来。')
+  }
+
+  const minutes = Math.max(30, Math.min(360, Math.round(Number(availableMin) || 120)))
+  const now = new Date()
+  const start = new Date(now)
+  start.setSeconds(0, 0)
+  start.setMinutes(Math.ceil(start.getMinutes() / 5) * 5)
+  const end = new Date(start.getTime() + minutes * 60000)
+  const startLabel = minuteLabel(start)
+  const endLabel = minuteLabel(end)
+
+  const candidates = tasks
+    .filter((t) => t.title)
+    .slice(0, 10)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      course: t.course,
+      due_at: t.due_at,
+      due_text: t.due_text,
+      预计分钟: t.ai_effort_min || 30,
+      现在先做: t.ai_next_action || '',
+      冲突: t.conflict_label || ''
+    }))
+
+  if (!candidates.length) throw new Error('当前没有可排的待办任务，先导入一条通知吧。')
+
+  const prompt = `现在时间是 ${fmt(now)}。用户今晚从 ${startLabel} 到 ${endLabel} 一共能投入 ${minutes} 分钟。
+下面是本地任务表里的未完成任务（只能从这些任务里选，不能编造）：
+${JSON.stringify(candidates, null, 2)}
+
+请排一个现实可执行的时间块计划，要求：
+1. 只输出 JSON，不要 markdown，不要解释。
+2. blocks 排 2-4 个任务块，必须从 ${startLabel} 开始，最后一个 end 不超过 ${endLabel}；块与块不要重叠。
+3. 每块大于 10 分钟、小于 ${minutes} 分钟；优先排截止近、冲突、耗时长的任务。
+4. task_id 必须使用给定 id；title 必须使用给定 title；action 写这一块具体做什么（引用题号、章节、平台等），reason 写为什么现在做它（一句话）。
+5. 如果任务总耗时超过可用时间，只排最关键的部分，不要硬塞；closing 用一句话说没排完的怎么办。
+6. headline 是一句今晚的总策略，不超过 30 字。
+
+输出结构：
+{"headline":"今晚先啃最急的，再补报告","blocks":[{"start":"${startLabel}","end":"20:40","task_id":"任务id","title":"任务名","action":"翻开 P78 做 3.5-3.8","reason":"明天 18:00 截止，先起头"}],"closing":"报告开头没排进去，明早先写 200 字。"}`
+
+  const t0 = Date.now()
+  const content = await callChat(
+    [
+      { role: 'system', content: '你是大学生的时间管理教练。你只排给定任务，不编造任务，不替用户改截止时间。' },
+      { role: 'user', content: prompt }
+    ],
+    settings.baseUrl,
+    settings.model,
+    key,
+    45000,
+    true
+  )
+
+  const json = extractJson(stripFence(content))
+  const headline = String(json.headline || '').trim()
+  const closing = String(json.closing || '').trim()
+  const rawBlocks: any[] = Array.isArray(json.blocks) ? json.blocks : []
+  const byId = new Map(candidates.map((t) => [t.id, t]))
+  const blocks: TonightBlock[] = []
+
+  for (const b of rawBlocks) {
+    const taskId = String(b.task_id || '').trim()
+    const task = byId.get(taskId)
+    if (!task) continue
+    const bs = parseClock(String(b.start || ''))
+    const be = parseClock(String(b.end || ''))
+    if (bs === null || be === null || be <= bs) continue
+    const windowStart = parseClock(startLabel)!
+    const windowEnd = windowStart + minutes
+    if (bs < windowStart || be > windowEnd) continue
+    const action = String(b.action || '').trim()
+    if (!action) continue
+    if (blocks.some((x) => {
+      const xs = parseClock(x.start)!
+      const xe = parseClock(x.end)!
+      return bs < xe && be > xs
+    })) continue
+    blocks.push({
+      start: String(b.start).padStart(5, '0'),
+      end: String(b.end).padStart(5, '0'),
+      taskId,
+      title: task.title,
+      action,
+      reason: String(b.reason || '').trim()
+    })
+  }
+
+  blocks.sort((a, b) => a.start.localeCompare(b.start))
+  if (!blocks.length) throw new Error('模型没有排出可用的时间块，请点“重新生成”再试一次。')
+
+  return {
+    mode: 'live',
+    provider: settings.baseUrl,
+    model: settings.model,
+    latencyMs: Date.now() - t0,
+    headline,
+    blocks: blocks.slice(0, 4),
+    closing,
+    raw: content
   }
 }
 

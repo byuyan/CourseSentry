@@ -880,7 +880,7 @@ export class Store {
   }
 
   logAiRun(row: {
-    noticeId: string
+    noticeId: string | null
     provider: string
     model: string
     mode: string

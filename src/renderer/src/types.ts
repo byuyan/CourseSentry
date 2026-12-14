@@ -132,6 +132,94 @@ export interface AiExtractResult {
   }
 }
 
+export interface TonightBlock {
+  start: string
+  end: string
+  taskId: string
+  title: string
+  action: string
+  reason: string
+}
+
+export interface TonightPlan {
+  mode: 'live'
+  provider: string
+  model: string
+  latencyMs: number
+  headline: string
+  blocks: TonightBlock[]
+  closing: string
+  runId: string
+}
+
+export interface EvalScore {
+  course: boolean
+  title: boolean
+  dueText: boolean
+  dueDate: boolean | null
+  itemCount: boolean
+  steps: boolean
+  overall: number
+  stepsScore: number
+}
+
+export interface EvalPrediction {
+  items: number
+  course: string
+  title: string
+  dueText: string
+  dueDate: string | null
+  steps: string[]
+  effortMin: number
+  nextAction: string
+  evidence: string
+}
+
+export interface EvalCaseResult {
+  id: string
+  label: string
+  raw: string
+  expected: {
+    course: string
+    titleKeywords: string[]
+    dueKeywords: string[]
+    date?: string
+    items: number
+    stepKeywords: string[]
+  }
+  baseline: EvalPrediction
+  ai: EvalPrediction | null
+  baselineScore: EvalScore
+  aiScore: EvalScore | null
+  error?: string
+}
+
+export interface EvalMetrics {
+  course: number
+  title: number
+  dueText: number
+  dueDate: number
+  itemCount: number
+  overall: number
+  steps: number
+  nextAction: number
+}
+
+export interface EvalReport {
+  mode: 'live'
+  provider: string
+  model: string
+  latencyMs: number
+  total: number
+  cases: EvalCaseResult[]
+  baseline: EvalMetrics
+  ai: EvalMetrics
+  delta: number
+  wins: number
+  losses: number
+  ties: number
+}
+
 export interface AccountInfo {
   id: string
   name: string

@@ -3,7 +3,7 @@ import { useApp } from '../context'
 import { Badge, Button, Card, CountUp, EmptyState, SkeletonRows, cx, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
 import { fmtDate, greeting, relativeDue, todayLabel } from '../lib/format'
-import type { TaskRow } from '../types'
+import type { TaskRow, TonightPlan } from '../types'
 
 function useTicker(active: boolean): number {
   const [now, setNow] = useState(Date.now())
@@ -42,7 +42,11 @@ function Countdown({ dueAt, now }: { dueAt: string; now: number }): React.ReactE
 }
 
 export default function Dashboard(): React.ReactElement {
-  const { tasks, stats, notices, navigate, reload, toast, userName } = useApp()
+  const { tasks, stats, notices, navigate, reload, toast, userName, settings } = useApp()
+  const [planMin, setPlanMin] = useState(120)
+  const [plan, setPlan] = useState<TonightPlan | null>(null)
+  const [planLoading, setPlanLoading] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
 
   const openTasks = tasks
     .filter((t) => t.status !== 'done' && !!t.due_at)
@@ -52,6 +56,19 @@ export default function Dashboard(): React.ReactElement {
   const listed = openTasks.slice(0, 6)
   const maxBar = Math.max(1, ...(stats?.days || []).map((d) => Math.max(d.created, d.done)))
   const isEmpty = tasks.length === 0 && notices.length === 0
+
+  const generatePlan = async (): Promise<void> => {
+    setPlanLoading(true)
+    setPlanError(null)
+    try {
+      const res = await window.api.ai.planTonight(planMin)
+      setPlan(res)
+    } catch (e: any) {
+      setPlanError(e.message || '今晚计划没有生成成功')
+    } finally {
+      setPlanLoading(false)
+    }
+  }
 
   const toggle = async (id: string): Promise<void> => {
     try {
@@ -232,6 +249,111 @@ export default function Dashboard(): React.ReactElement {
           <div className="stat-sub">还有 {stats?.open ?? 0} 项待办</div>
         </Card>
       </div>
+
+      {!isEmpty && openTasks.length > 0 ? (
+        <Card className="tonight-card stagger">
+          <div className="tonight-head">
+            <div>
+              <div className="tonight-title">
+                <span className="tonight-orb"><Icon name="sparkles" size={15} /></span>
+                今晚怎么干
+                <Badge tone="accent" icon="sparkles">AI 冲刺计划</Badge>
+              </div>
+              <div className="tonight-desc">按你今晚能投入的时间，把任务排成时间块；模型只从你的任务里选，不编造。</div>
+            </div>
+            <div className="tonight-chips">
+              {[60, 90, 120, 180].map((m) => (
+                <button
+                  key={m}
+                  className={cx('tonight-chip', planMin === m && 'is-on')}
+                  onClick={() => setPlanMin(m)}
+                >
+                  {m === 90 ? '1.5 小时' : `${m / 60} 小时`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="tonight-body">
+            <div className="tonight-controls">
+              <div className="tonight-control-label">今晚能投入</div>
+              <div className="tonight-min">{planMin} 分钟</div>
+              <div className="tonight-control-hint">默认从现在开始，排到 {planMin} 分钟后。</div>
+              {!settings?.hasKey ? (
+                <div className="tonight-need-key">
+                  <div>没有模型 Key，AI 排不了计划。</div>
+                  <Button size="sm" variant="default" icon="settings" onClick={() => navigate('settings')}>
+                    去设置
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="primary" icon="sparkles" loading={planLoading} onClick={generatePlan}>
+                  {plan ? '重新排一次' : '让 AI 排一下'}
+                </Button>
+              )}
+              <div className="tonight-footnote">只生成计划，不改任务截止时间；结果会记进 AI 运行记录。</div>
+            </div>
+
+            <div className="tonight-result">
+              {planLoading ? (
+                <div className="tonight-loading">
+                  <SkeletonRows rows={3} />
+                  <div className="tonight-loading-text">正在按截止、耗时和冲突排时间块…</div>
+                </div>
+              ) : planError ? (
+                <div className="tonight-error">
+                  <div className="warn-strip is-danger">
+                    <Icon name="alert" size={15} />
+                    <span>{planError}</span>
+                  </div>
+                  <Button size="sm" variant="default" icon="refresh" onClick={generatePlan}>
+                    再试一次
+                  </Button>
+                </div>
+              ) : plan ? (
+                <div className="tonight-plan">
+                  <div className="tonight-headline">
+                    <Icon name="sparkles" size={13} />
+                    {plan.headline || '今晚的计划排好了'}
+                  </div>
+                  <div className="tonight-blocks">
+                    {plan.blocks.map((b) => (
+                      <div className="tonight-block" key={`${b.taskId}-${b.start}`}>
+                        <div className="tonight-time">
+                          <b>{b.start}</b>
+                          <span>—</span>
+                          <b>{b.end}</b>
+                        </div>
+                        <div className="tonight-block-main">
+                          <div className="tonight-block-title">{b.title}</div>
+                          <div className="tonight-block-action">{b.action}</div>
+                          {b.reason ? <div className="tonight-block-reason">{b.reason}</div> : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {plan.closing ? <div className="tonight-closing">{plan.closing}</div> : null}
+                  <div className="tonight-meta">
+                    <Badge tone="success" icon="sparkles">AI</Badge>
+                    <span>{plan.blocks.length} 个时间块 · {plan.latencyMs} ms · {plan.model}</span>
+                    <button className="tonight-link" onClick={() => navigate('tasks')}>去任务板</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="tonight-placeholder">
+                  <div className="tonight-placeholder-icon">
+                    <Icon name="clock" size={24} strokeWidth={1.5} />
+                  </div>
+                  <div>
+                    <div className="tonight-placeholder-title">先告诉我今晚有多久</div>
+                    <div className="tonight-placeholder-desc">点左边“让 AI 排一下”，它会先排最急的，再把零碎时间填上。</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       {(stats?.conflictCount || 0) > 0 ? (
         <div className="warn-strip is-danger" style={{ marginBottom: 14, alignItems: 'center' }}>

@@ -3,7 +3,7 @@ import { useApp } from '../context'
 import { Badge, Button, Card, Field, Modal, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
 import { fmtDate } from '../lib/format'
-import type { AuthState } from '../types'
+import type { AuthState, EvalReport } from '../types'
 
 export default function Settings({
   auth,
@@ -25,6 +25,9 @@ export default function Settings({
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string; latencyMs: number } | null>(null)
+  const [evalReport, setEvalReport] = useState<EvalReport | null>(null)
+  const [evalBusy, setEvalBusy] = useState(false)
+  const [evalError, setEvalError] = useState('')
   const [info, setInfo] = useState<any>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -81,6 +84,19 @@ export default function Settings({
       setTestResult({ ok: false, message: e.message, latencyMs: 0 })
     } finally {
       setTesting(false)
+    }
+  }
+
+  const runEval = async (): Promise<void> => {
+    setEvalBusy(true)
+    setEvalError('')
+    try {
+      const res = await window.api.ai.evalRules()
+      setEvalReport(res)
+    } catch (e: any) {
+      setEvalError(e.message || '评测没有跑完')
+    } finally {
+      setEvalBusy(false)
     }
   }
 
@@ -341,6 +357,119 @@ export default function Settings({
             </div>
           ) : null}
 
+        </Card>
+
+        <Card className="settings-card eval-card">
+          <div className="settings-title">
+            <Icon name="sparkles" size={15} /> AI 对照评测
+            <Badge tone="violet">20 条内置样例</Badge>
+          </div>
+          <div className="settings-desc">
+            同一批课程通知，分别让“固定规则”和“当前模型”跑一遍，看字段识别和执行拆解差多少。只读内置样例，不碰你的任务。
+          </div>
+
+          <div className="eval-run-row">
+            <Button variant="default" icon="refresh" loading={evalBusy} disabled={!settings?.hasKey} onClick={runEval}>
+              运行 20 条对照评测
+            </Button>
+            <span className="eval-run-hint">
+              {!settings?.hasKey ? '先在下面配好 Key。' : '会真实调用模型 20 次，约 1–3 分钟；遇到接口限流会自动等待重试。结果只用于自查，不写业务数据。'}
+            </span>
+          </div>
+
+          {evalError ? (
+            <div className="warn-strip is-danger" style={{ marginTop: 10 }}>
+              <Icon name="alert" size={15} />
+              <span>{evalError}</span>
+            </div>
+          ) : null}
+
+          {evalReport ? (
+            <div className="eval-report">
+              <div className="eval-summary">
+                <div className="eval-score">
+                  <span>固定规则</span>
+                  <b>{evalReport.baseline.overall}</b>
+                  <em>分</em>
+                </div>
+                <div className="eval-vs">VS</div>
+                <div className="eval-score is-ai">
+                  <span>当前模型</span>
+                  <b>{evalReport.ai.overall}</b>
+                  <em>分</em>
+                </div>
+                <div className={evalReport.delta >= 0 ? 'eval-delta is-up' : 'eval-delta is-down'}>
+                  {evalReport.delta >= 0 ? '+' : ''}{evalReport.delta} 分
+                </div>
+              </div>
+
+              <div className="eval-metrics">
+                {[
+                  ['课程', evalReport.baseline.course, evalReport.ai.course],
+                  ['任务名', evalReport.baseline.title, evalReport.ai.title],
+                  ['截止短语', evalReport.baseline.dueText, evalReport.ai.dueText],
+                  ['截止日期', evalReport.baseline.dueDate, evalReport.ai.dueDate],
+                  ['任务数', evalReport.baseline.itemCount, evalReport.ai.itemCount],
+                  ['拆步骤', evalReport.baseline.steps, evalReport.ai.steps]
+                ].map(([label, b, a]) => (
+                  <div className="eval-metric" key={label as string}>
+                    <span>{label}</span>
+                    <div className="eval-metric-bar">
+                      <i className="is-rule" style={{ width: `${b}%` }} />
+                      <i className="is-ai" style={{ width: `${a}%` }} />
+                    </div>
+                    <div className="eval-metric-values">
+                      <b>{b}%</b>
+                      <em>{a}%</em>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="eval-table-wrap">
+                <table className="eval-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>通知</th>
+                      <th>规则</th>
+                      <th>AI</th>
+                      <th>结论</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {evalReport.cases.map((c, i) => {
+                      const aiScore = c.aiScore?.overall ?? null
+                      const diff = aiScore === null ? null : Number((aiScore - c.baselineScore.overall).toFixed(1))
+                      return (
+                        <tr key={c.id} title={c.error || c.raw}>
+                          <td className="eval-index">{String(i + 1).padStart(2, '0')}</td>
+                          <td className="eval-label">{c.label}</td>
+                          <td>{c.baselineScore.overall}</td>
+                          <td className={diff !== null && diff > 0 ? 'is-better' : ''}>{aiScore === null ? '失败' : aiScore}</td>
+                          <td className={diff === null ? 'is-error' : diff > 0 ? 'is-better' : diff < 0 ? 'is-worse' : 'is-tie'}>
+                            {diff === null ? '调用失败' : diff > 0 ? `AI +${diff}` : diff < 0 ? `规则 +${Math.abs(diff)}` : '持平'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="eval-footnote">
+                分数是课程、任务名、截止短语、日期、任务数五项的字段命中率；拆步骤单独看“是否给出 2 条以上具体动作且包含关键细节”。
+                本结果由当前模型真实生成（{evalReport.model}，{(evalReport.latencyMs / 1000).toFixed(1)} 秒），失败的单条不会算成通过。
+              </div>
+            </div>
+          ) : (
+            <div className="eval-empty">
+              <Icon name="database" size={18} />
+              <div>
+                <b>还没有跑过对照</b>
+                <span>点上方按钮，20 条会逐条跑完，不会改你现有的任务。</span>
+              </div>
+            </div>
+          )}
         </Card>
 
         <Card className="settings-card">
