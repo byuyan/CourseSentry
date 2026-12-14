@@ -54,10 +54,17 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState<any>({})
   const [saving, setSaving] = useState(false)
+  const [deletedTask, setDeletedTask] = useState<TaskRow | null>(null)
 
   useEffect(() => {
     if (initialFilter) setFilter(initialFilter)
   }, [initialFilter])
+
+  useEffect(() => {
+    if (!deletedTask) return
+    const timer = window.setTimeout(() => setDeletedTask(null), 10_000)
+    return () => window.clearTimeout(timer)
+  }, [deletedTask])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -133,10 +140,24 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
   const doDelete = async (): Promise<void> => {
     if (!deleting) return
     try {
-      await window.api.tasks.delete(deleting.id)
+      const target = deleting
+      await window.api.tasks.delete(target.id)
       await reload()
       setDeleting(null)
-      toast('任务已删除，操作已记入审计日志', 'info')
+      setDeletedTask(target)
+      toast('任务已删除，10 秒内可以撤销', 'info')
+    } catch (e: any) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const undoDelete = async (): Promise<void> => {
+    if (!deletedTask) return
+    try {
+      await window.api.tasks.restore(deletedTask.id)
+      await reload()
+      setDeletedTask(null)
+      toast('已撤销删除')
     } catch (e: any) {
       toast(e.message, 'error')
     }
@@ -193,10 +214,20 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
         <div>
           <h1 className="page-title">任务板</h1>
           <div className="page-desc">
-            {counts.todo} 项待办 · {counts.conflict} 项有冲突 · 打勾后自动记录完成时间
+            {counts.todo} 项待办 · {counts.conflict} 项有冲突
           </div>
         </div>
         <div className="page-actions">
+          <Button variant="ghost" icon="clock" onClick={async () => {
+            try {
+              const res = await window.api.calendar.export()
+              if (res.saved) toast(`已导出 ${res.count} 条任务到日历`)
+            } catch (e: any) {
+              toast(e.message, 'error')
+            }
+          }}>
+            导出日历
+          </Button>
           <Button
             variant="default"
             icon="plus"
@@ -238,6 +269,16 @@ export default function Tasks({ initialFilter }: { initialFilter?: Filter }): Re
           />
         </div>
       </div>
+
+      {deletedTask ? (
+        <div className="warn-strip is-info" style={{ marginBottom: 12 }}>
+          <Icon name="trash" size={15} />
+          <span style={{ flex: 1 }}>「{deletedTask.title}」已删除，原文和版本记录还留着。</span>
+          <Button size="sm" variant="default" onClick={undoDelete}>
+            撤销删除
+          </Button>
+        </div>
+      ) : null}
 
       {filter === 'conflict' && conflicts.length ? (
         <div className="warn-strip" style={{ marginBottom: 12 }}>

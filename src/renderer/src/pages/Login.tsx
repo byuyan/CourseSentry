@@ -1,12 +1,12 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Icon } from '../components/icons'
 import { Button, Modal, cx } from '../components/ui'
 import { fmtDate } from '../lib/format'
 import type { AuthState } from '../types'
 
 /**
- * 登录页：本机账户，不联网。首次进入是"创建账户"，之后是"解锁"。
- * 视觉上刻意和主界面拉开距离：左侧深色情报台 + 雷达，右侧浅色表单。
+ * 登录页：本机多账户。左侧深色情报台 + 雷达，右侧账户卡与解锁表单。
+ * 首次进入是建号；之后可以选账户、切账户、新建、忘记密码重设。
  */
 export default function Login({
   state,
@@ -15,6 +15,10 @@ export default function Login({
   state: AuthState
   onDone: () => Promise<void>
 }): React.ReactElement {
+  const accounts = state.accounts || []
+  const setup = accounts.length === 0
+  const [selectedId, setSelectedId] = useState<string | null>(state.selectedId || accounts[0]?.id || null)
+  const [register, setRegister] = useState(false)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -25,28 +29,12 @@ export default function Login({
   const [resetOpen, setResetOpen] = useState(false)
   const [resetWord, setResetWord] = useState('')
 
-  const setup = !state.hasAccount
-
-  const submit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault()
-    setError(null)
-    if (setup) {
-      if (name.trim().length < 1) return fail('先写一个名字，登录后会显示在首页问候里')
-      if (password.length < 6) return fail('密码至少 6 位，这是进门的唯一钥匙')
-      if (password !== confirm) return fail('两次密码对不上，再检查一下')
-    } else if (!password) {
-      return fail('密码还没填')
-    }
-    setBusy(true)
-    try {
-      if (setup) await window.api.auth.setup(name, password)
-      else await window.api.auth.login(password)
-      await onDone()
-    } catch (err: any) {
-      setBusy(false)
-      fail(err.message || '操作失败')
-    }
-  }
+  const selected = useMemo(
+    () => accounts.find((a) => a.id === selectedId) || accounts[0] || null,
+    [accounts, selectedId]
+  )
+  const pending = !!selected?.pending && !register
+  const mode = setup ? 'setup' : register ? 'register' : pending ? 'reset' : 'login'
 
   const fail = (msg: string): void => {
     setError(msg)
@@ -54,18 +42,78 @@ export default function Login({
     window.setTimeout(() => setShake(false), 460)
   }
 
-  const doReset = async (): Promise<void> => {
-    if (resetWord.trim() !== '重置') return fail('请输入“重置”两个字')
+  const choose = (id: string): void => {
+    setSelectedId(id)
+    setRegister(false)
+    setPassword('')
+    setConfirm('')
+    setError(null)
+  }
+
+  const openRegister = (): void => {
+    setRegister(true)
+    setSelectedId(null)
+    setName('')
+    setPassword('')
+    setConfirm('')
+    setError(null)
+  }
+
+  const submit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    setError(null)
+    if (mode === 'setup' || mode === 'register' || mode === 'reset') {
+      if (name.trim().length < 1) return fail('先写一个名字')
+      if (password.length < 6) return fail('密码至少 6 位')
+      if (password !== confirm) return fail('两次密码对不上')
+    } else if (!password) {
+      return fail('密码还没填')
+    }
+    setBusy(true)
     try {
-      await window.api.auth.resetAccount()
+      if (mode === 'setup') await window.api.auth.setup(name, password)
+      else if (mode === 'register') await window.api.auth.register(name, password)
+      else if (mode === 'reset' && selected) await window.api.auth.resetPassword(selected.id, name, password)
+      else if (selected) await window.api.auth.login(selected.id, password)
+      await onDone()
+    } catch (err: any) {
+      setBusy(false)
+      fail(err.message || '操作失败')
+    }
+  }
+
+  const doReset = async (): Promise<void> => {
+    if (resetWord.trim() !== '重置' || !selected) return fail('请输入“重置”两个字')
+    try {
+      await window.api.auth.resetAccount(selected.id)
       setResetOpen(false)
       setResetWord('')
-      setName(state.name || '')
+      setName(selected.name)
+      setPassword('')
+      setConfirm('')
       await onDone()
     } catch (e: any) {
       fail(e.message)
     }
   }
+
+  const title =
+    mode === 'setup'
+      ? '先建一个本机账户'
+      : mode === 'register'
+        ? '再开一个账户'
+        : mode === 'reset'
+          ? `重设「${selected?.name || ''}」`
+          : `欢迎回来，${selected?.name || ''}`
+
+  const subtitle =
+    mode === 'login' && selected
+      ? `${fmtDate(selected.lastLoginAt || selected.createdAt, true)} 上次进来`
+      : mode === 'reset'
+        ? '密码清了，东西都还在。'
+        : mode === 'register'
+          ? '换个身份用。'
+          : '先认识一下。'
 
   return (
     <div className="login">
@@ -107,7 +155,7 @@ export default function Login({
 
           <div className="lv-copy">
             <div className="lv-eyebrow">
-              <span className="lv-dot" /> COURSE SENTRY · 本机运行
+              <span className="lv-dot" /> COURSE SENTRY · 本机多账户
             </div>
             <h1 className="lv-title">
               群里的通知，
@@ -116,41 +164,70 @@ export default function Login({
               <br />
               <em>要做的事。</em>
             </h1>
-            <p className="lv-desc">
-              截图丢进来，本机 OCR 认字，模型只抽要素，日期由代码算。改期、撞车、逾期，在变成麻烦之前先看见。
-            </p>
             <div className="lv-marks">
               <span>
-                <Icon name="lock" size={12} /> 截图不上传
+                <Icon name="database" size={12} /> 多账户
               </span>
               <span>
-                <Icon name="database" size={12} /> 7 张本地表
+                <Icon name="lock" size={12} /> 本机数据
               </span>
               <span>
-                <Icon name="shield" size={12} /> 本机账户
+                <Icon name="shield" size={12} /> 各用各的
               </span>
             </div>
           </div>
 
           <div className="lv-foot">
-            <span>v1.1.2 · Windows 桌面端</span>
+            <span>v1.2.0 · Windows 桌面端</span>
             <span>2025 级数字经济 · 个人成果</span>
           </div>
         </section>
 
         <section className="login-panel">
           <form className={cx('lp-form', shake && 'is-shaking')} onSubmit={submit}>
-            <div className="lp-eyebrow">{setup ? 'FIRST RUN · 第一次打开' : 'WELCOME BACK · 本机账户'}</div>
-            <h2 className="lp-title">{setup ? '先建一个本机账户' : `欢迎回来，${state.name}`}</h2>
-            <p className="lp-sub">
-              {setup
-                ? '名字和密码只留在这台电脑，用来挡住随手翻你电脑的人。忘了密码可以重置，通知和任务都还在。'
-                : `${fmtDate(state.lastLoginAt, true)} 上次进来 · 密码只存在这台电脑里`}
-            </p>
+            <div className="lp-eyebrow">
+              {mode === 'setup' ? 'FIRST RUN · 第一次打开' : mode === 'register' ? 'NEW ACCOUNT · 新账户' : 'WELCOME BACK · 本机账户'}
+            </div>
+            <h2 className="lp-title">{title}</h2>
+            <p className="lp-sub">{subtitle}</p>
 
-            {setup ? (
+            {!setup && !register ? (
+              <div className="acct-strip" aria-label="本机账户列表">
+                {accounts
+                  .filter((a) => mode !== 'login' || a.id !== selected?.id)
+                  .map((a) => (
+                  <button
+                    type="button"
+                    key={a.id}
+                    className={cx('acct-chip', a.id === selected?.id && 'is-on')}
+                    onClick={() => choose(a.id)}
+                  >
+                    <span className="acct-chip-avatar" style={{ ['--hue' as any]: a.avatarSeed }}>
+                      {a.name.slice(0, 1)}
+                    </span>
+                    <span className="acct-chip-main">
+                      <span className="acct-chip-name">{a.name}</span>
+                      <span className="acct-chip-meta">
+                        {a.pending ? '待重设密码' : a.lastLoginAt ? `${fmtDate(a.lastLoginAt, true)} 进来过` : '本机账户'}
+                      </span>
+                    </span>
+                    {a.pending ? <span className="acct-chip-tag">重设</span> : null}
+                  </button>
+                ))}
+                <button type="button" className="acct-chip acct-chip-add" onClick={openRegister}>
+                  <span className="acct-chip-plus">
+                    <Icon name="plus" size={15} />
+                  </span>
+                  <span className="acct-chip-main">
+                    <span className="acct-chip-name">新建账户</span>
+                  </span>
+                </button>
+              </div>
+            ) : null}
+
+            {(mode === 'setup' || mode === 'register' || mode === 'reset') ? (
               <label className="lp-field">
-                <span>你的名字</span>
+                <span>名字</span>
                 <div className="lp-input">
                   <Icon name="user" size={15} />
                   <input
@@ -162,29 +239,31 @@ export default function Login({
                   />
                 </div>
               </label>
-            ) : (
+            ) : null}
+
+            {mode === 'login' && selected ? (
               <div className="lp-identity">
-                <span className="lp-avatar" style={{ ['--hue' as any]: state.avatarSeed }}>
-                  {state.name.slice(0, 1)}
+                <span className="lp-avatar" style={{ ['--hue' as any]: selected.avatarSeed }}>
+                  {selected.name.slice(0, 1)}
                 </span>
                 <div>
-                  <div className="lp-id-name">{state.name}</div>
+                  <div className="lp-id-name">{selected.name}</div>
                   <div className="lp-id-meta">
-                    <Icon name="lock" size={11} /> 本机账户 · 数据不出这台电脑
+                    <Icon name="lock" size={11} /> 本机账户
                   </div>
                 </div>
               </div>
-            )}
+            ) : null}
 
             <label className="lp-field">
-              <span>{setup ? '设置密码' : '密码'}</span>
+              <span>{mode === 'login' ? '密码' : mode === 'reset' ? '新密码' : '设置密码'}</span>
               <div className="lp-input">
                 <Icon name="lock" size={15} />
                 <input
                   type={show ? 'text' : 'password'}
-                  autoFocus={!setup}
+                  autoFocus={mode === 'login'}
                   value={password}
-                  placeholder={setup ? '至少 6 位' : '输入密码解锁'}
+                  placeholder={mode === 'login' ? '输入密码解锁' : '至少 6 位'}
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <button type="button" className="lp-eye" onClick={() => setShow((v) => !v)} aria-label="显示密码">
@@ -193,7 +272,7 @@ export default function Login({
               </div>
             </label>
 
-            {setup ? (
+            {(mode === 'setup' || mode === 'register' || mode === 'reset') ? (
               <label className="lp-field">
                 <span>再输一次</span>
                 <div className="lp-input">
@@ -217,45 +296,53 @@ export default function Login({
 
             <button className="lp-submit" type="submit" disabled={busy}>
               {busy ? <span className="spinner" /> : null}
-              <span>{setup ? '创建并进入' : '进入课讯哨兵'}</span>
+              <span>
+                {mode === 'setup'
+                  ? '创建并进入'
+                  : mode === 'register'
+                    ? '创建账户并进入'
+                    : mode === 'reset'
+                      ? '重设并进入'
+                      : '进入课讯哨兵'}
+              </span>
               {!busy ? <Icon name="arrowRight" size={16} /> : null}
             </button>
 
             <div className="lp-foot">
-              {setup ? (
-                <span>密码只存加密结果，原文不落盘</span>
-              ) : (
-                <button type="button" className="lp-link" onClick={() => setResetOpen(true)}>
-                  忘记密码？
+              {mode === 'login' ? (
+                <>
+                  <button type="button" className="lp-link" onClick={() => setResetOpen(true)}>
+                    忘记密码？
+                  </button>
+                  <span className="lp-sep" />
+                  <button type="button" className="lp-link" onClick={openRegister}>
+                    再开一个账户
+                  </button>
+                </>
+              ) : mode === 'register' && accounts.length ? (
+                <button
+                  type="button"
+                  className="lp-link"
+                  onClick={() => {
+                    setRegister(false)
+                    setSelectedId(accounts[0]?.id || null)
+                    setError(null)
+                  }}
+                >
+                  返回账户列表
                 </button>
+              ) : (
+                <span />
               )}
-              <span className="lp-sep" />
-              <button
-                type="button"
-                className="lp-link"
-                onClick={() => {
-                  setName('')
-                  setPassword('')
-                  setConfirm('')
-                  setError(null)
-                }}
-              >
-                清空输入
-              </button>
             </div>
           </form>
-
-          <div className="lp-side-note">
-            <Icon name="info" size={13} />
-            <span>这是这台电脑的启动锁，不是云账号；换电脑要自己把数据带走。</span>
-          </div>
         </section>
       </div>
 
       <Modal
         open={resetOpen}
-        title="重置本机账户"
-        desc="只清名字和密码，通知、任务、审计记录一条不动。重建账户后，原来的数据还在。"
+        title="重设这个账户的密码"
+        desc="只清密码，通知、任务、审计记录一条不动。重设后还用原来那套数据。"
         onClose={() => setResetOpen(false)}
         width={420}
         footer={
@@ -264,14 +351,14 @@ export default function Login({
               算了
             </Button>
             <Button variant="danger" onClick={doReset} disabled={resetWord.trim() !== '重置'}>
-              确认重置账户
+              确认重置
             </Button>
           </>
         }
       >
         <div className="reset-warn">
           <div className="reset-warn-title">没有云端找回，这是唯一的方式</div>
-          <div className="reset-warn-desc">输入“重置”两个字确认。此操作不会删除任何课程通知或任务。</div>
+          <div className="reset-warn-desc">输入“重置”两个字确认。账户会回到重设状态，数据不删。</div>
           <input
             className="input"
             value={resetWord}

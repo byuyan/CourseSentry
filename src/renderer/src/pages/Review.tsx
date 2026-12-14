@@ -222,7 +222,7 @@ export default function Review({
                 className={cx('relation-option', mode === 'duplicate' && 'is-active')}
                 onClick={() => setMode('duplicate')}
               >
-                内容重复，忽略
+                重复，跳过
               </button>
             </div>
           </div>
@@ -237,7 +237,7 @@ export default function Review({
               疑似重复通知：「{relation.duplicateOf.title}」
             </div>
             <div style={{ fontSize: 12, color: '#7a5a1e', marginTop: 2 }}>
-              原文相似度 {relation.duplicateOf.similarity}，系统不会自动合并，由你决定。
+              原文相似度 {relation.duplicateOf.similarity}，你自己拍板。
             </div>
             <div className="relation-options">
               <button className={cx('relation-option', mode === 'new' && 'is-active')} onClick={() => setMode('new')}>
@@ -247,7 +247,7 @@ export default function Review({
                 className={cx('relation-option', mode === 'duplicate' && 'is-active')}
                 onClick={() => setMode('duplicate')}
               >
-                确认重复，不新增
+                重复，不建了
               </button>
             </div>
           </div>
@@ -280,7 +280,7 @@ export default function Review({
           ) : null}
 
           <div className="source-foot">
-            <Icon name="shield" size={12} /> 原文只读，不会被改写；编辑只作用在右侧的任务字段
+            <Icon name="shield" size={12} /> 原文不会改，改的是右边任务字段
           </div>
         </Card>
 
@@ -434,3 +434,4 @@ export default function Review({
     </div>
   )
 }
+

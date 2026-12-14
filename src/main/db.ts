@@ -186,7 +186,8 @@ export class Store {
   private saveTimer: NodeJS.Timeout | null = null
   private SQL: any
 
-  async init(userDataDir: string): Promise<void> {
+  private async loadSql(): Promise<void> {
+    if (this.SQL) return
     const candidates = [
       path.join(process.resourcesPath || '', 'app.asar.unpacked/node_modules/sql.js/dist/sql-wasm.wasm'),
       path.join(path.dirname(process.execPath), 'resources/app.asar.unpacked/node_modules/sql.js/dist/sql-wasm.wasm'),
@@ -195,43 +196,45 @@ export class Store {
     ]
     const wasmPath = candidates.find((p) => p && fs.existsSync(p))
     this.SQL = await initSqlJs(wasmPath ? { locateFile: () => wasmPath } : {})
+  }
 
+  async init(userDataDir: string): Promise<void> {
+    await this.loadSql()
+    await this.openAccount(userDataDir)
+  }
+
+  /** 换账户时重开数据库；每个账户的数据目录完全分开。 */
+  async switchAccount(userDataDir: string): Promise<void> {
+    await this.openAccount(userDataDir)
+  }
+
+  private async openAccount(userDataDir: string): Promise<void> {
+    if (this.db) {
+      if (this.saveTimer) clearTimeout(this.saveTimer)
+      this.saveTimer = null
+      this.persistNow()
+      this.db.close()
+    }
     fs.mkdirSync(userDataDir, { recursive: true })
     this.file = path.join(userDataDir, 'coursesentry.db')
 
-    // 首次启动直接复制一份准备好的演示库，避免在空库上逐条插入。
+    // 新账户首次进入复制一份演示库；老账户如果库还在，就尊重用户自己的数据。
     const demo = [
       path.join(process.resourcesPath || '', 'demo.db'),
       path.join(process.cwd(), 'resources', 'demo.db'),
       path.join(__dirname, '../../resources', 'demo.db')
     ].find((p) => p && fs.existsSync(p))
-    if (!fs.existsSync(this.file) && demo) {
-      fs.copyFileSync(demo, this.file)
-    }
+    const existed = fs.existsSync(this.file)
+    if (!existed && demo) fs.copyFileSync(demo, this.file)
 
     if (fs.existsSync(this.file)) {
-      let buf = fs.readFileSync(this.file)
+      const buf = fs.readFileSync(this.file)
       this.db = new this.SQL.Database(new Uint8Array(buf))
-      // 旧数据目录可能只剩一个空库；这时用演示库替换，避免用户打开后一片空白。
-      if (demo && !process.env.CS_DATA_DIR) {
-        let count = 0
-        try {
-          const r = this.db.exec('SELECT COUNT(*) FROM notices')
-          count = Number(r[0]?.values[0]?.[0] || 0)
-        } catch {
-          count = 0
-        }
-        if (count === 0) {
-          this.db.close()
-          fs.copyFileSync(demo, this.file)
-          buf = fs.readFileSync(this.file)
-          this.db = new this.SQL.Database(new Uint8Array(buf))
-        }
-      }
     } else {
       this.db = new this.SQL.Database()
     }
     this.db.exec(SCHEMA)
+    if (!existed && !demo) this.seedDemo(false)
     this.persistNow()
   }
 
@@ -246,6 +249,10 @@ export class Store {
     const tmp = `${this.file}.tmp`
     fs.writeFileSync(tmp, data)
     fs.renameSync(tmp, this.file)
+  }
+
+  currentFile(): string {
+    return this.file
   }
 
   private all<T = any>(sql: string, params: any[] = []): T[] {
@@ -539,6 +546,33 @@ export class Store {
     this.audit('task', id, 'delete', { before })
   }
 
+  /** 撤销删除：从审计日志里拿回删除前的整行，重新插进 tasks。 */
+  restoreTask(id: string): TaskRow | null {
+    const existing = this.one<TaskRow>(`SELECT * FROM tasks WHERE id = ?`, [id])
+    if (existing) return existing
+    const log = this.one<{ detail: string }>(
+      `SELECT detail FROM audit_logs WHERE entity = 'task' AND entity_id = ? AND action = 'delete' ORDER BY created_at DESC LIMIT 1`,
+      [id]
+    )
+    if (!log?.detail) return null
+    let before: TaskRow | null = null
+    try {
+      before = JSON.parse(log.detail).before as TaskRow
+    } catch {
+      before = null
+    }
+    if (!before?.id) return null
+    this.exec(
+      `INSERT INTO tasks (id, notice_id, item_id, title, course, due_at, due_text, location, status, priority, remind_at, done_at, created_at, updated_at, is_demo)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [before.id, before.notice_id, before.item_id, before.title, before.course, before.due_at, before.due_text,
+        before.location, before.status, before.priority, before.remind_at, before.done_at, before.created_at,
+        before.updated_at, before.is_demo]
+    )
+    this.audit('task', id, 'restore', { title: before.title })
+    return this.one<TaskRow>(`SELECT * FROM tasks WHERE id = ?`, [id])
+  }
+
   toggleTask(id: string): TaskRow | null {
     const t = this.one<TaskRow>(`SELECT * FROM tasks WHERE id = ?`, [id])
     if (!t) return null
@@ -731,7 +765,7 @@ export class Store {
   exportAll(): any {
     return {
       app: 'CourseSentry',
-      version: '0.3.0',
+      version: '1.2.0',
       exportedAt: now(),
       sources: this.all(`SELECT * FROM sources`),
       notices: this.all(`SELECT * FROM notices`),
@@ -826,3 +860,4 @@ export class Store {
 }
 
 export const store = new Store()
+

@@ -36,6 +36,23 @@ export default function Weekly(): React.ReactElement {
   const titleOf = (id: string): string => tasks.find((t) => t.id === id)?.title || '未知任务'
   const maxBar = Math.max(1, ...(stats?.days || []).map((d) => Math.max(d.created, d.done)))
 
+  const top3 = useMemo(() => {
+    const now = Date.now()
+    const score = (t: any): number => {
+      const due = t.due_at ? new Date(t.due_at).getTime() : 0
+      let n = (t.priority || 1) * 100
+      if (t.conflict_ids?.length) n += 60
+      if (/考试|答辩|闭卷|提交/.test(`${t.kind}${t.title}`)) n += 30
+      if (due && due < now) return 1_000_000 + (now - due) / 3_600_000
+      if (due) return n + 1_000_000 / (1 + Math.max(0, due - now) / 3_600_000)
+      return n
+    }
+    return tasks
+      .filter((t) => t.status !== 'done')
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 3)
+  }, [tasks])
+
   const markdown = useMemo(() => {
     if (!stats) return ''
     const lines: string[] = []
@@ -54,6 +71,11 @@ export default function Weekly(): React.ReactElement {
       lines.push('')
       lines.push('## 接下来 48 小时')
       for (const t of stats.upcoming) lines.push(`- ${fmtDate(t.due_at, true)}｜${t.course}｜${t.title}`)
+    }
+    if (top3.length) {
+      lines.push('')
+      lines.push('## 先做这三件')
+      top3.forEach((t, i) => lines.push(`${i + 1}. ${t.title}｜${t.course || '未标课程'}｜${relativeDue(t.due_at).text}`))
     }
     if (summary) {
       lines.push('')
@@ -86,7 +108,7 @@ export default function Weekly(): React.ReactElement {
       <div className="page-head">
         <div>
           <h1 className="page-title">周报与复盘</h1>
-          <div className="page-desc">数字由本地 SQLite 统计，总结由模型生成；模型不可用时会退回本地模板，不会空着。</div>
+          <div className="page-desc">先看这周欠了什么，再决定今天做哪三件。</div>
         </div>
         <div className="page-actions">
           <Button
@@ -140,12 +162,43 @@ export default function Weekly(): React.ReactElement {
         </Card>
       </div>
 
+      <Card className="priority-card">
+        <SectionHead
+          title="这周先做这三件"
+          desc="不按心情排，按逾期、优先级、临期和撞车算"
+          action={<Button size="sm" variant="ghost" onClick={() => navigate('tasks')}>去任务板</Button>}
+        />
+        {top3.length === 0 ? (
+          <EmptyState icon="check" title="没有待办" desc="任务板已经清空，这周可以喘口气。" />
+        ) : (
+          <div className="priority-list">
+            {top3.map((t, i) => {
+              const rel = relativeDue(t.due_at)
+              return (
+                <button key={t.id} className="priority-item" onClick={() => navigate('tasks')}>
+                  <span className="priority-num">{i + 1}</span>
+                  <span className="priority-main">
+                    <span className="priority-title">{t.title}</span>
+                    <span className="priority-meta">
+                      {t.course || '未标课程'}
+                      {t.conflict_ids?.length ? ' · 有撞车' : ''}
+                    </span>
+                  </span>
+                  <span className={cx('due', `due-${rel.tone}`)}>{rel.text}</span>
+                  <Icon name="chevronRight" size={13} />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+
       <div className="dash-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Card className="summary-card">
             <SectionHead
               title="这周的一句话复盘"
-              desc={summaryMode === 'demo' ? '本地模板生成（演示模式）' : summaryMode === 'live' ? '模型生成' : '待生成'}
+              desc={summaryMode === 'demo' ? '先照着做，不行再改。' : summaryMode === 'live' ? '模型写的' : '还没写'}
               action={
                 <Badge tone={summaryMode === 'live' ? 'success' : 'warn'} icon="sparkles">
                   {summaryMode === 'live' ? 'AI' : '本地'}
@@ -161,7 +214,7 @@ export default function Weekly(): React.ReactElement {
             <div className="summary-text">{loading ? '正在整理这一周…' : summary || '还没有总结，点右上角"重新生成"。'}</div>
             <div className="summary-meta">
               <Icon name="database" size={13} />
-              统计数据来自本地数据库 · 共 {stats.total} 条任务记录
+              共 {stats.total} 条任务
             </div>
           </Card>
 

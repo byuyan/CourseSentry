@@ -124,6 +124,16 @@ export interface AiExtractResult {
   }
 }
 
+export interface AccountInfo {
+  id: string
+  name: string
+  createdAt: string
+  lastLoginAt: string | null
+  avatarSeed: number
+  pending: boolean
+  demo: boolean
+}
+
 export interface AuthState {
   hasAccount: boolean
   signedIn: boolean
@@ -132,6 +142,9 @@ export interface AuthState {
   createdAt: string | null
   lastLoginAt: string | null
   avatarSeed: number
+  selectedId: string | null
+  pending: boolean
+  accounts: AccountInfo[]
 }
 
 export interface AdminNotice {

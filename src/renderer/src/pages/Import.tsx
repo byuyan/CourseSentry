@@ -84,6 +84,24 @@ export default function ImportPage(): React.ReactElement {
     setError(null)
   }
 
+  const useClipboard = async (): Promise<void> => {
+    try {
+      const text = await window.api.clipboard.readText()
+      if (!text.trim()) {
+        toast('剪贴板里没有文字，先在微信里复制通知', 'error')
+        return
+      }
+      setMode('text')
+      setIngest(null)
+      setDraft(text.trim())
+      setPhase('preview')
+      setError(null)
+      toast('已从剪贴板读取，确认一下再识别', 'ok')
+    } catch (e: any) {
+      toast(e.message || '读剪贴板失败', 'error')
+    }
+  }
+
   const startExtract = async (): Promise<void> => {
     if (draft.trim().length < 6) {
       toast('通知内容太短，至少写一句完整的话', 'error')
@@ -123,7 +141,7 @@ export default function ImportPage(): React.ReactElement {
         <div>
           <h1 className="page-title">导入通知</h1>
           <div className="page-desc">
-            截图在本地识别，原文和识别结果都会留档。识别不确定的地方，下一步由你确认。
+            截图丢进来，下一步你来确认。
           </div>
           <div className="page-tags">
             <span>
@@ -153,7 +171,7 @@ export default function ImportPage(): React.ReactElement {
       <Card className="panel" style={{ padding: 18 }}>
         <SectionHead
           title="选择来源"
-          desc="支持 PNG / JPG 截图、文本型 PDF、TXT / Markdown，也可以直接粘贴文字"
+          desc="支持截图、图片、文本型 PDF 和一段文字"
           action={
             <div className="segmented">
               <button className={cx(mode === 'file' && 'is-active')} onClick={() => setMode('file')}>
@@ -181,7 +199,7 @@ export default function ImportPage(): React.ReactElement {
               <Icon name={phase === 'reading' ? 'refresh' : 'import'} size={24} />
             </div>
             <div className="dropzone-title">{phase === 'reading' ? '正在读取并识别…' : '把通知截图拖到这里，或点击选择文件'}</div>
-            <div className="dropzone-desc">图片识别在本机完成，不上传；PDF 只支持文本型，扫描件会提示改用其他方式</div>
+            <div className="dropzone-desc">支持截图、图片和文本型 PDF。</div>
           </div>
         ) : (
           <div>
@@ -197,6 +215,10 @@ export default function ImportPage(): React.ReactElement {
               }}
             />
             <div className="sample-row">
+              <button className="sample-chip is-accent" onClick={useClipboard}>
+                <Icon name="copy" size={12} />
+                读剪贴板
+              </button>
               <span style={{ fontSize: 12, color: 'var(--ink-3)', alignSelf: 'center' }}>没准备好？试试：</span>
               {SAMPLES.map((s) => (
                 <button key={s.label} className="sample-chip" onClick={() => useSample(s.text)}>
@@ -288,7 +310,7 @@ export default function ImportPage(): React.ReactElement {
 
             <div className="inline" style={{ justifyContent: 'space-between' }}>
               <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                下一步：AI 只负责抽取要素，"几月几号几点"由本地代码换算，算不出来会标成待确认。
+                下一步：核对一下，再生成任务。
               </span>
               <div className="inline">
                 <Button
@@ -313,35 +335,9 @@ export default function ImportPage(): React.ReactElement {
 
       <div style={{ marginTop: 14 }}>
         <Card className="panel" style={{ padding: 18 }}>
-          <SectionHead title="识别链路说明" desc="这一段对应作品说明文档中 AI 流程章节的控制权划分" />
-          <div className="onboard-steps" style={{ margin: 0 }}>
-            <div className="onboard-step" style={{ maxWidth: 220 }}>
-              <span className="step-num">1</span>
-              <span className="step-text">
-                <b>代码</b>：读文件、调 OCR、校验 JSON、解析日期、查重、算冲突
-              </span>
-            </div>
-            <div className="onboard-step" style={{ maxWidth: 220 }}>
-              <span className="step-num">2</span>
-              <span className="step-text">
-                <b>模型</b>：只做语义抽取——任务是什么、时间短语原文、地点、依据句
-              </span>
-            </div>
-            <div className="onboard-step" style={{ maxWidth: 220 }}>
-              <span className="step-num">3</span>
-              <span className="step-text">
-                <b>你</b>：确认低置信度项目，决定是新任务、改期还是重复
-              </span>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <Card className="panel" style={{ padding: 18 }}>
           <SectionHead
             title="最近导入"
-            desc="每一条都留了原文和版本，点进去可以回到确认页"
+            desc="点进去能回到确认页"
             action={
               notices.length ? (
                 <Button size="sm" variant="ghost" onClick={() => navigate('admin')}>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Notification, nativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, Notification, nativeImage, clipboard } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import { store } from './db'
@@ -6,7 +6,22 @@ import { extractNotice, summarizeWeek, testConnection, PROMPT_VERSION } from './
 import { recognizeImage, disposeOcr } from './ocr'
 import { extractPdfText, extractPdfFromBuffer } from './pdf'
 import { initSettings, publicSettings, saveSettings, readSettings } from './settings'
-import { initAuth, authState, setup as setupAccount, login as loginAccount, logout as logoutAccount, updateProfile, changePassword, resetAccount, isSignedIn, autoSignInIfUnlocked } from './auth'
+import {
+  initAuth,
+  authState,
+  register as registerAccount,
+  login as loginAccount,
+  logout as logoutAccount,
+  selectAccount,
+  updateProfile,
+  changePassword,
+  resetAccount,
+  resetPassword,
+  deleteAccount,
+  accountDataDir,
+  isSignedIn,
+  autoSignInIfUnlocked
+} from './auth'
 import { detectRelation } from './logic'
 import { parseDue } from './timeparse'
 
@@ -79,6 +94,49 @@ function fail(message: string) {
   return { ok: false as const, error: message }
 }
 
+/** 登录/新建账户后，把 Store 切到这个账户自己的数据目录。 */
+async function useAccountStore(accountId?: string | null): Promise<void> {
+  const id = accountId || authState().selectedId
+  if (!id) return
+  await store.switchAccount(accountDataDir(id))
+}
+
+/** 导出给系统日历的 .ics；每个任务带 24 小时和 2 小时两个 VALARM。 */
+function tasksToIcs(tasks: any[]): string {
+  const esc = (s: any): string =>
+    String(s ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;')
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//CourseSentry//Course Task Calendar//CN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH'
+  ]
+  for (const t of tasks) {
+    if (!t.due_at) continue
+    const start = new Date(t.due_at)
+    if (Number.isNaN(start.getTime())) continue
+    const dt = start.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+    lines.push('BEGIN:VEVENT')
+    lines.push(`UID:${t.id}@coursesentry.local`)
+    lines.push(`DTSTAMP:${stamp}`)
+    lines.push(`DTSTART:${dt}`)
+    lines.push(`SUMMARY:${esc(t.title)}`)
+    lines.push(`DESCRIPTION:${esc([t.course, t.location, '由课讯哨兵导出'].filter(Boolean).join(' · '))}`)
+    if (t.location) lines.push(`LOCATION:${esc(t.location)}`)
+    lines.push('BEGIN:VALARM', 'TRIGGER:-PT24H', 'ACTION:DISPLAY', 'DESCRIPTION:课讯哨兵 24 小时提醒', 'END:VALARM')
+    lines.push('BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:课讯哨兵 2 小时提醒', 'END:VALARM')
+    lines.push('END:VEVENT')
+  }
+  lines.push('END:VCALENDAR')
+  return lines.join('\r\n')
+}
+
 /** CSV 带 BOM，Excel 直接打开不乱码 */
 function toCsv(rows: any[]): string {
   if (!rows.length) return '\ufeff'
@@ -110,8 +168,11 @@ function handle(channel: string, fn: (...args: any[]) => any): void {
 const PUBLIC_CHANNELS = new Set([
   'auth:state',
   'auth:setup',
+  'auth:register',
   'auth:login',
+  'auth:select',
   'auth:resetAccount',
+  'auth:resetPassword',
   'window:minimize',
   'window:maximize',
   'window:close',
@@ -142,14 +203,34 @@ function kindOf(filePath: string): 'image' | 'pdf' | 'text' | 'unknown' {
 }
 
 function registerIpc(): void {
-  // ---------- 本机账户 ----------
+  // ---------- 本机多账户 ----------
   handle('auth:state', () => authState())
-  handle('auth:setup', (name: string, password: string) => setupAccount(name, password))
-  handle('auth:login', (password: string) => loginAccount(password))
+  handle('auth:setup', async (name: string, password: string) => {
+    const state = registerAccount(name, password)
+    await useAccountStore(state.selectedId)
+    return authState()
+  })
+  handle('auth:register', async (name: string, password: string) => {
+    const state = registerAccount(name, password)
+    await useAccountStore(state.selectedId)
+    return authState()
+  })
+  handle('auth:login', async (accountId: string, password: string) => {
+    const state = loginAccount(accountId, password)
+    await useAccountStore(state.selectedId)
+    return authState()
+  })
+  handle('auth:select', (id: string) => selectAccount(id))
   handle('auth:logout', () => logoutAccount())
   handle('auth:update', (patch: any) => updateProfile(patch))
   handle('auth:changePassword', (current: string, next: string) => changePassword(current, next))
-  handle('auth:resetAccount', () => resetAccount())
+  handle('auth:resetAccount', (id?: string) => resetAccount(id))
+  handle('auth:resetPassword', async (id: string, name: string, password: string) => {
+    const state = resetPassword(id, name, password)
+    await useAccountStore(state.selectedId)
+    return authState()
+  })
+  handle('auth:delete', (id: string) => deleteAccount(id))
 
   // ---------- 后台管理 ----------
   handle('admin:snapshot', () => store.adminSnapshot())
@@ -184,6 +265,9 @@ function registerIpc(): void {
     }
     return { shown: false, reason: '当前系统不支持通知' }
   })
+
+  // ---------- 剪贴板 ----------
+  handle('clipboard:readText', () => clipboard.readText())
 
   // ---------- 文件导入 ----------
   handle('file:pick', async () => {
@@ -390,6 +474,10 @@ function registerIpc(): void {
     store.deleteTask(id)
     return store.listTasks()
   })
+  handle('tasks:restore', (id: string) => {
+    store.restoreTask(id)
+    return store.listTasks()
+  })
   handle('tasks:createManual', (input: any) => {
     const source = store.createSource({ kind: 'manual', fileName: '手动添加', content: input.title })
     const notice = store.createNotice({
@@ -421,7 +509,7 @@ function registerIpc(): void {
 
   handle('data:export', async () => {
     const result = await dialog.showSaveDialog(mainWindow!, {
-      title: '导出全部数据',
+      title: '导出当前账户的数据',
       defaultPath: `课程哨兵数据-${new Date().toISOString().slice(0, 10)}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
@@ -430,15 +518,29 @@ function registerIpc(): void {
     return { saved: true, path: result.filePath }
   })
 
+  handle('calendar:export', async () => {
+    const { tasks } = store.listTasks()
+    const open = tasks.filter((t) => t.status !== 'done' && t.due_at)
+    if (!open.length) throw new Error('没有带截止时间的待办任务可导出')
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: '导出到系统日历',
+      defaultPath: `课讯哨兵-课程日历-${new Date().toISOString().slice(0, 10)}.ics`,
+      filters: [{ name: 'iCalendar', extensions: ['ics'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    fs.writeFileSync(result.filePath, tasksToIcs(open), 'utf8')
+    return { saved: true, path: result.filePath, count: open.length }
+  })
+
   handle('data:backup', async () => {
     const result = await dialog.showSaveDialog(mainWindow!, {
-      title: '备份数据库文件',
+      title: '备份当前账户数据库',
       defaultPath: `coursesentry-backup-${new Date().toISOString().slice(0, 10)}.db`,
       filters: [{ name: 'SQLite 数据库', extensions: ['db'] }]
     })
     if (result.canceled || !result.filePath) return { saved: false }
     store.persistNow()
-    fs.copyFileSync(path.join(app.getPath('userData'), 'coursesentry.db'), result.filePath)
+    fs.copyFileSync(store.currentFile(), result.filePath)
     return { saved: true, path: result.filePath }
   })
 
@@ -459,12 +561,13 @@ function registerIpc(): void {
     node: process.versions.node,
     chrome: process.versions.chrome,
     dataDir: app.getPath('userData'),
+    accountDir: path.dirname(store.currentFile()),
     platform: `${process.platform} ${process.arch}`,
     promptVersion: readSettings().promptVersion
   }))
 
   handle('app:openDataDir', async () => {
-    await shell.openPath(app.getPath('userData'))
+    await shell.openPath(path.dirname(store.currentFile()))
     return true
   })
 
@@ -488,17 +591,29 @@ function registerIpc(): void {
 function startReminderLoop(): void {
   const check = () => {
     try {
+      if (!isSignedIn() || !readSettings().remindEnabled) return
+      if (!Notification.isSupported()) return
       const { tasks } = store.listTasks()
       const nowMs = Date.now()
       for (const t of tasks) {
-        if (t.status === 'done' || !t.due_at || notified.has(t.id)) continue
+        if (t.status === 'done' || !t.due_at) continue
         const due = new Date(t.due_at).getTime()
         const diff = due - nowMs
-        if (diff > 0 && diff < 24 * 3600 * 1000 && Notification.isSupported()) {
-          notified.add(t.id)
+        if (!Number.isFinite(diff) || diff <= 0) continue
+        const hours = Math.floor(diff / 3_600_000)
+        const minutes = Math.round((diff % 3_600_000) / 60_000)
+        const timeText = `${t.due_at.replace('T', ' ')}`
+        if (diff <= 2 * 3_600_000 && !notified.has(`${t.id}:2h`)) {
+          notified.add(`${t.id}:2h`)
           new Notification({
-            title: `还有 ${Math.max(1, Math.round(diff / 3600000))} 小时：${t.title}`,
-            body: `${t.course || '课程任务'} · ${t.due_at.replace('T', ' ')}`
+            title: `不到 2 小时：${t.title}`,
+            body: `${t.course || '课程任务'} · 截止 ${timeText}，还有 ${Math.max(1, hours)} 小时 ${minutes} 分`
+          }).show()
+        } else if (diff > 2 * 3_600_000 && diff <= 24 * 3_600_000 && !notified.has(`${t.id}:24h`)) {
+          notified.add(`${t.id}:24h`)
+          new Notification({
+            title: `24 小时内截止：${t.title}`,
+            body: `${t.course || '课程任务'} · ${timeText} 前要交，还有约 ${hours} 小时`
           }).show()
         }
       }
@@ -507,14 +622,22 @@ function startReminderLoop(): void {
     }
   }
   setTimeout(check, 6000)
-  setInterval(check, 5 * 60 * 1000)
+  setInterval(check, 60 * 1000)
 }
 
 app.whenReady().then(async () => {
   initSettings(dataDir)
   initAuth(dataDir)
-  autoSignInIfUnlocked()
+  const unlocked = autoSignInIfUnlocked()
   await store.init(dataDir)
+  if (unlocked) {
+    try {
+      const id = authState().selectedId
+      if (id) await store.switchAccount(accountDataDir(id))
+    } catch (e) {
+      console.error('[account:startup]', e)
+    }
+  }
   if (process.env.CS_SEED === '1') {
     store.seedDemo(false)
   }

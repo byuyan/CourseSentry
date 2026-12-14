@@ -3,13 +3,14 @@ import { useApp } from '../context'
 import { Badge, Button, Card, Field, Modal, Switch, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
 import { fmtDate } from '../lib/format'
+import type { AuthState } from '../types'
 
 export default function Settings({
   auth,
   onSignOut,
   onAuthChange
 }: {
-  auth: { name: string; avatarSeed: number; lockEnabled: boolean; createdAt: string | null }
+  auth: AuthState
   onSignOut: () => Promise<void>
   onAuthChange: () => Promise<void>
 }): React.ReactElement {
@@ -27,6 +28,8 @@ export default function Settings({
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string; latencyMs: number } | null>(null)
   const [info, setInfo] = useState<any>(null)
   const [resetOpen, setResetOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteId, setDeleteId] = useState('')
   const [backupPath, setBackupPath] = useState('')
   const [nameDraft, setNameDraft] = useState(auth.name)
   const [curPw, setCurPw] = useState('')
@@ -89,7 +92,7 @@ export default function Settings({
       <div className="page-head">
         <div>
           <h1 className="page-title">设置</h1>
-          <div className="page-desc">模型的钥匙只保存在这台电脑上（系统加密），不会写进源码，也不会随数据导出。</div>
+          <div className="page-desc">模型 Key 只填在这台电脑上，导出数据时不带它。</div>
         </div>
         <div className="page-actions">
           <Button variant="primary" loading={saving} onClick={() => save()}>
@@ -109,7 +112,7 @@ export default function Settings({
                 <Icon name="lock" size={15} /> 账户与安全
               </div>
               <div className="settings-desc">
-                本机账户只负责锁住这台电脑上的应用，不联网、不同步。密码用 scrypt 加盐哈希保存，明文不落盘。
+                账户和密码都在这台电脑上，不联网。
               </div>
             </div>
             <Badge tone="success" icon="check">
@@ -182,6 +185,74 @@ export default function Settings({
             </Field>
           </div>
 
+          <div className="acct-manage">
+            <div className="section-title">
+              本机账户 <span className="count">{auth.accounts.length}</span>
+            </div>
+            <div className="acct-list">
+              {auth.accounts.map((a) => (
+                <div key={a.id} className={a.id === auth.selectedId ? 'acct-row is-on' : 'acct-row'}>
+                  <span className="acct-row-avatar" style={{ ['--hue' as any]: a.avatarSeed }}>
+                    {a.name.slice(0, 1)}
+                  </span>
+                  <div className="acct-row-main">
+                    <div className="acct-row-name">
+                      {a.name}
+                      {a.id === auth.selectedId ? <span className="acct-row-current">当前</span> : null}
+                      {a.pending ? <span className="acct-row-pending">待重设</span> : null}
+                    </div>
+                    <div className="acct-row-meta">
+                      创建于 {fmtDate(a.createdAt, false)}
+                      {a.lastLoginAt ? ` · 最近 ${fmtDate(a.lastLoginAt, true)}` : ''}
+                    </div>
+                  </div>
+                  {a.id !== auth.selectedId ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          await window.api.auth.select(a.id)
+                          await onSignOut()
+                        } catch (e: any) {
+                          toast(e.message, 'error')
+                        }
+                      }}
+                    >
+                      切换
+                    </Button>
+                  ) : null}
+                  {auth.accounts.length > 1 ? (
+                    <button
+                      className="icon-btn"
+                      title="删除账户（数据库文件保留）"
+                      onClick={() => {
+                        setDeleteId(a.id)
+                        setDeleteOpen(true)
+                      }}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div className="inline" style={{ marginTop: 10 }}>
+              <Button
+                variant="default"
+                icon="plus"
+                onClick={async () => {
+                  await onSignOut()
+                }}
+              >
+                新建另一个账户
+              </Button>
+              <span className="hint-line" style={{ margin: 0 }}>
+                每个账户各存各的数据。
+              </span>
+            </div>
+          </div>
+
           <Switch
             checked={auth.lockEnabled}
             onChange={async (v) => {
@@ -194,7 +265,7 @@ export default function Settings({
               }
             }}
             label="启动时要求登录"
-            desc="关闭后打开应用直接进入，适合自己电脑随手记；演示时建议保持开启。"
+            desc="关掉就不用每次输密码；自己电脑可以关。"
           />
 
           <div className="inline" style={{ marginTop: 10 }}>
@@ -202,7 +273,7 @@ export default function Settings({
               退出并锁定
             </Button>
             <span className="hint-line" style={{ margin: 0 }}>
-              退出后应用回到登录页，数据不动。
+              回登录页，数据还在。
             </span>
           </div>
         </Card>
@@ -212,8 +283,7 @@ export default function Settings({
             <Icon name="sparkles" size={15} /> AI 识别
           </div>
           <div className="settings-desc">
-            应用通过 OpenAI 兼容接口调用模型。演示模式不联网，用本地规则抽取，适合没配 Key 或断网时把流程跑通；
-            正式交作业前建议关掉演示模式，用真模型跑一遍。
+            填地址和 Key；没 Key 就用演示模式。
           </div>
 
           <div className="form-grid">
@@ -233,7 +303,7 @@ export default function Settings({
                 placeholder="gpt-4o-mini"
               />
             </Field>
-            <Field label={`API Key（${settings?.keyHint || '未配置'}）`} hint="保存后只显示状态，不回显明文">
+            <Field label={`API Key（${settings?.keyHint || '未配置'}）`} hint="保存后只显示状态">
               <input
                 className="input"
                 type="password"
@@ -271,8 +341,8 @@ export default function Settings({
             <Switch
               checked={!!form.demoMode}
               onChange={(v) => setForm({ ...form, demoMode: v })}
-              label="演示模式（本地规则抽取，不调用模型）"
-              desc="开启后，识别结果由内置规则生成，界面上会明确标注“演示模式”。截图和离线演示时用，正式验收请关闭。"
+              label="演示模式"
+              desc="不走模型，结果会标“演示模式”。"
             />
           </div>
         </Card>
@@ -281,12 +351,12 @@ export default function Settings({
           <div className="settings-title">
             <Icon name="bell" size={15} /> 提醒
           </div>
-          <div className="settings-desc">任务在 24 小时内到期时，应用会用 Windows 系统通知提醒一次。只在应用运行期间生效，不做后台常驻。</div>
+          <div className="settings-desc">截止前 24 小时、2 小时各提醒一次；应用关掉就不提醒。</div>
           <Switch
             checked={!!form.remindEnabled}
             onChange={(v) => setForm({ ...form, remindEnabled: v })}
             label="开启临期提醒"
-            desc="关闭后不再弹系统通知，任务仍然会出现在任务板里。"
+            desc="关掉就不弹了，任务还在。"
           />
           <div className="inline" style={{ marginTop: 10 }}>
             <Button
@@ -345,7 +415,21 @@ export default function Settings({
                 }
               }}
             >
-              导出全部数据（JSON）
+              导出当前账户（JSON）
+            </Button>
+            <Button
+              variant="default"
+              icon="clock"
+              onClick={async () => {
+                try {
+                  const res = await window.api.calendar.export()
+                  if (res.saved) toast(`已导出 ${res.count} 条任务到日历`)
+                } catch (e: any) {
+                  toast(e.message, 'error')
+                }
+              }}
+            >
+              导出日历（.ics）
             </Button>
             <Button
               variant="default"
@@ -385,7 +469,7 @@ export default function Settings({
           </div>
           {backupPath ? <div className="hint-line">最近备份：{backupPath}</div> : null}
           <div className="hint-line">
-            数据目录：<span className="mono">{info?.dataDir || '读取中…'}</span>
+            当前账户数据目录：<span className="mono">{info?.accountDir || info?.dataDir || '读取中…'}</span>
           </div>
         </Card>
 
@@ -394,16 +478,17 @@ export default function Settings({
             <Icon name="info" size={15} /> 关于与已知限制
           </div>
           <div className="settings-desc">
-            课讯哨兵 CourseSentry v1.1.2 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
+            课讯哨兵 CourseSentry v1.2.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
             {info?.platform || '—'}
           </div>
           <ul className="limit-list">
-            <li>不支持云端同步，换电脑需要手动导出/导入数据。</li>
+            <li>本机多账户：每个账户的通知、任务、审计、AI 运行记录分开存，切换账户要重新输密码。</li>
+            <li>不支持云端同步，换电脑需要手动导出/导入当前账户数据；删除账户只删注册项，数据库文件保留。</li>
+            <li>提醒只在应用运行期间生效：截止前 24 小时、2 小时各一条；关闭应用后不后台常驻。</li>
             <li>OCR 只针对中文截图调优，手写体、严重反光、竖排文字识别率会明显下降。</li>
             <li>PDF 只支持文本型；扫描件请用截图识别或粘贴文本。</li>
             <li>模型调用失败时会保存原文并提示重试，不会清空你已经编辑的内容。</li>
             <li>时间冲突按"截止时间相差 2 小时内"判定，不涉及课程表节次。</li>
-            <li>本机账户是启动锁，不是云账号：忘记密码只能重置账户，数据会保留。</li>
             <li>「后台管理」页是只读的数据库视图，不能在那里改任务，避免绕过审计。</li>
             <li>安装包未做代码签名，首次运行 Windows 可能提示"已保护你的电脑"，选择"更多信息 → 仍要运行"即可。</li>
           </ul>
@@ -439,6 +524,39 @@ export default function Settings({
           </>
         }
       />
+      <Modal
+        open={deleteOpen}
+        title="删除这个账户记录？"
+        desc="只会从本机账户列表里移除；它的数据库文件会留在 accounts/ 目录里，之后仍可手动找回。至少保留一个账户。"
+        onClose={() => setDeleteOpen(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              onClick={async () => {
+                try {
+                  await window.api.auth.delete(deleteId)
+                  setDeleteOpen(false)
+                  await onAuthChange()
+                  toast('账户记录已移除', 'info')
+                } catch (e: any) {
+                  toast(e.message, 'error')
+                }
+              }}
+            >
+              确认移除
+            </Button>
+          </>
+        }
+      >
+        <div className="hint-line" style={{ margin: 0 }}>
+          账户：{auth.accounts.find((a) => a.id === deleteId)?.name || deleteId}
+        </div>
+      </Modal>
     </div>
   )
 }

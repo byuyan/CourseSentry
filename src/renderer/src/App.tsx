@@ -187,7 +187,7 @@ function Shell({
                   <Icon name="logout" size={14} />
                 </button>
               </div>
-              <div className="version-line">v1.1.2 · 本地数据 · 无云同步</div>
+              <div className="version-line">v1.2.0 · 多账户 · 本地数据</div>
             </div>
           </aside>
 
@@ -213,7 +213,18 @@ export default function App(): React.ReactElement {
     try {
       setAuth(await window.api.auth.state())
     } catch {
-      setAuth({ hasAccount: true, signedIn: true, lockEnabled: false, name: '本机用户', createdAt: null, lastLoginAt: null, avatarSeed: 210 })
+      setAuth({
+        hasAccount: true,
+        signedIn: true,
+        lockEnabled: false,
+        name: '本机用户',
+        createdAt: null,
+        lastLoginAt: null,
+        avatarSeed: 210,
+        selectedId: null,
+        pending: false,
+        accounts: []
+      })
     }
   }, [])
 

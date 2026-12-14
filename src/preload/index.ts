@@ -12,11 +12,15 @@ const api = {
   auth: {
     state: () => call('auth:state'),
     setup: (name: string, password: string) => call('auth:setup', name, password),
-    login: (password: string) => call('auth:login', password),
+    register: (name: string, password: string) => call('auth:register', name, password),
+    login: (accountId: string, password: string) => call('auth:login', accountId, password),
+    select: (id: string) => call('auth:select', id),
     logout: () => call('auth:logout'),
     update: (patch: any) => call('auth:update', patch),
     changePassword: (current: string, next: string) => call('auth:changePassword', current, next),
-    resetAccount: () => call('auth:resetAccount')
+    resetAccount: (id?: string) => call('auth:resetAccount', id),
+    resetPassword: (id: string, name: string, password: string) => call('auth:resetPassword', id, name, password),
+    delete: (id: string) => call('auth:delete', id)
   },
   admin: {
     snapshot: () => call('admin:snapshot'),
@@ -60,10 +64,17 @@ const api = {
     toggle: (id: string) => call('tasks:toggle', id),
     update: (id: string, patch: any) => call('tasks:update', id, patch),
     delete: (id: string) => call('tasks:delete', id),
+    restore: (id: string) => call('tasks:restore', id),
     createManual: (input: any) => call('tasks:createManual', input)
+  },
+  clipboard: {
+    readText: () => call('clipboard:readText')
   },
   stats: {
     week: () => call('stats:week')
+  },
+  calendar: {
+    export: () => call('calendar:export')
   },
   data: {
     export: () => call('data:export'),

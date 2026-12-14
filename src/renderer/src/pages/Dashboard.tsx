@@ -67,7 +67,7 @@ export default function Dashboard(): React.ReactElement {
       <div className="page-head">
         <div>
           <h1 className="page-title">{greeting()}，宇彬</h1>
-          <div className="page-desc">{todayLabel()} · 把通知变成任务，把改期和冲突提前看见</div>
+          <div className="page-desc">{todayLabel()} · 今天先做哪几件，心里有数。</div>
         </div>
         <div className="page-actions">
           <Button variant="default" icon="tasks" onClick={() => navigate('tasks')}>
@@ -87,7 +87,7 @@ export default function Dashboard(): React.ReactElement {
           <div style={{ flex: 1 }}>
             <div className="onboard-title">还没有任何通知，先导入一条试试</div>
             <div className="onboard-desc">
-              课讯哨兵会把课程群里的截图、PDF、粘贴文字，变成一条条带截止时间的任务。所有数据只存这台电脑，不上传。
+              群里的截图、PDF 或一段文字，扔进来就能变成任务。
             </div>
             <div className="onboard-steps">
               <div className="onboard-step">
@@ -197,7 +197,7 @@ export default function Dashboard(): React.ReactElement {
           <div className="stat-value">
             <CountUp value={stats?.today ?? 0} />
           </div>
-          <div className="stat-sub">按截止日期算，不含已完成</div>
+          <div className="stat-sub">今天要交</div>
         </Card>
         <Card className={cx('stat', (stats?.soon || 0) > 0 && 'is-accent')} style={{ ['--i' as any]: 1 }}>
           <div className="stat-label">
@@ -206,7 +206,7 @@ export default function Dashboard(): React.ReactElement {
           <div className="stat-value">
             <CountUp value={stats?.soon ?? 0} />
           </div>
-          <div className="stat-sub">需要马上安排的时间</div>
+          <div className="stat-sub">两天内要交</div>
         </Card>
         <Card className={cx('stat', (stats?.overdue || 0) > 0 && 'is-danger')} style={{ ['--i' as any]: 2 }}>
           <div className="stat-label">
@@ -215,7 +215,7 @@ export default function Dashboard(): React.ReactElement {
           <div className="stat-value">
             <CountUp value={stats?.overdue ?? 0} />
           </div>
-          <div className="stat-sub">过了截止时间还没打勾</div>
+          <div className="stat-sub">已经拖过了</div>
         </Card>
         <Card className="stat" style={{ ['--i' as any]: 3 }}>
           <div className="stat-label">
@@ -232,7 +232,7 @@ export default function Dashboard(): React.ReactElement {
         <div className="warn-strip is-danger" style={{ marginBottom: 14, alignItems: 'center' }}>
           <Icon name="alert" size={15} />
           <span style={{ flex: 1 }}>
-            检测到 <b>{stats?.conflictCount}</b> 组时间冲突：两个任务的截止时间相隔不到 2 小时，建议提前处理其中一个。
+            <b>{stats?.conflictCount}</b> 组任务撞车了，先挑一个做。
           </span>
           <Button size="sm" variant="ghost" onClick={() => navigate('tasks', { filter: 'conflict' })}>
             查看冲突
@@ -396,3 +396,4 @@ export default function Dashboard(): React.ReactElement {
     </div>
   )
 }
+
