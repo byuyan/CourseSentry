@@ -80,7 +80,7 @@ function clampEffort(value: any): number {
   return Math.max(5, Math.min(480, Math.round(n)))
 }
 
-async function callChat(messages: any[], baseUrl: string, model: string, key: string, timeoutMs = 45000): Promise<string> {
+async function callChat(messages: any[], baseUrl: string, model: string, key: string, timeoutMs = 45000, jsonMode = true): Promise<string> {
   const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -89,9 +89,9 @@ async function callChat(messages: any[], baseUrl: string, model: string, key: st
     const body: any = {
       model,
       messages,
-      temperature: isKimi ? 1 : 0.1,
-      response_format: { type: 'json_object' }
+      temperature: isKimi ? 1 : 0.1
     }
+    if (jsonMode) body.response_format = { type: 'json_object' }
     let res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -223,14 +223,15 @@ export async function summarizeWeek(stats: any): Promise<{ mode: string; text: s
       [
         {
           role: 'system',
-          content: '你是大学生的时间管理助理。根据统计数据写 3 句话的本周总结，语气像一个靠谱的学长，不要用列表，不要夸张，总字数不超过 120 字。只输出正文。'
+          content: '你是大学生的时间管理助理。根据统计数据写 3 句话的本周复盘：第一句说本周完成了什么或有什么进展，第二句指出最需要关注的风险（逾期、冲突或临期），第三句给下周一个具体动作。语气像一个靠谱的学长，不要用列表，不要夸张，总字数不超过 120 字。只输出正文。'
         },
         { role: 'user', content: JSON.stringify(stats) }
       ],
       settings.baseUrl,
       settings.model,
       key,
-      30000
+      30000,
+      false
     )
     return { mode: 'live', text: stripFence(content).trim() }
   } catch (e: any) {
@@ -249,7 +250,8 @@ export async function testConnection(): Promise<{ ok: boolean; message: string; 
       settings.baseUrl,
       settings.model,
       key,
-      20000
+      20000,
+      false
     )
     return { ok: true, message: `连接成功：${content.slice(0, 20)}`, latencyMs: Date.now() - t0, model: settings.model }
   } catch (e: any) {

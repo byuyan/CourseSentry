@@ -197,11 +197,11 @@ export default function Weekly(): React.ReactElement {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Card className="summary-card">
             <SectionHead
-              title="这周的一句话复盘"
-              desc={summaryMode === 'demo' ? '先照着做，不行再改。' : summaryMode === 'live' ? '模型写的' : '还没写'}
+              title="本周 AI 复盘"
+              desc={summaryMode === 'demo' ? '没连上模型，先用本地模板' : summaryMode === 'live' ? '模型按统计写：进展、风险、下周动作' : '点“重新生成”，让模型写三句话'}
               action={
                 <Badge tone={summaryMode === 'live' ? 'success' : 'warn'} icon="sparkles">
-                  {summaryMode === 'live' ? 'AI' : '本地'}
+                  {summaryMode === 'live' ? 'AI' : summaryMode === 'demo' ? '本地' : '未生成'}
                 </Badge>
               }
             />
@@ -211,7 +211,7 @@ export default function Weekly(): React.ReactElement {
                 <span>{error}</span>
               </div>
             ) : null}
-            <div className="summary-text">{loading ? '正在整理这一周…' : summary || '还没有总结，点右上角"重新生成"。'}</div>
+            <div className="summary-text">{loading ? '正在整理这一周…' : summary || '还没有复盘，点右上角“重新生成”。'}</div>
             <div className="summary-meta">
               <Icon name="database" size={13} />
               共 {stats.total} 条任务

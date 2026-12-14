@@ -24,14 +24,16 @@ const reply = {
 }
 
 let lastBody = ''
+const plainReply = '本周新增了 7 项任务，完成了 1 项，节奏比上周稳一些。最需要关注的是概率论第三章作业，截止只剩 2 天，还没有拆出第一步。下周先翻开 P78，把 3.5-3.8 做完，别等到最后一天。'
 const server = http.createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', () => {
     lastBody = body
     res.writeHead(200, { 'Content-Type': 'application/json' })
+    const wantsJson = body.includes('"response_format"')
     res.end(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify(reply) } }]
+      choices: [{ message: { content: wantsJson ? JSON.stringify(reply) : plainReply } }]
     }))
   })
 })
@@ -97,6 +99,15 @@ await page.screenshot({ path: path.join(shots, 'v13-02-ai-plan-tasks.png') })
 const reqHasPrompt = lastBody.includes('执行拆解') && lastBody.includes('effort_min')
 const pageHasDemo = (await page.locator('body').innerText()).includes('演示模式')
 
+await page.locator('.nav-item').filter({ hasText: '周报与复盘' }).click()
+await page.waitForTimeout(600)
+await page.getByRole('button', { name: '重新生成' }).click()
+await page.waitForTimeout(1200)
+const weeklyBadge = await page.locator('.summary-card .badge').first().innerText()
+const weeklyText = await page.locator('.summary-text').innerText()
+await page.waitForTimeout(2500)
+await page.screenshot({ path: path.join(shots, 'v12-06-weekly-top3.png') })
+
 await app.close()
 server.close()
 
@@ -125,6 +136,8 @@ console.log(JSON.stringify({
   chip,
   reqHasPrompt,
   pageHasDemo,
+  weeklyBadge,
+  weeklyText,
   blockedText,
   errors
 }, null, 2))
