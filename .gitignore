@@ -9,6 +9,7 @@ Thumbs.db
 docs/_requirements_paras.txt
 docs/_requirements_tables.txt
 docs/_check*.log
+docs/_real-eval-result.json
 
 # 过程截图（保留 v12-01 至 v12-32 正式编号）
 shots/v12-after-switch-click.png
@@ -22,3 +23,6 @@ shots/v12-settings-two-accounts.png
 shots/v12-switched-back.png
 shots/v12-task-undo.png
 shots/v12-weekly-top3.png
+
+# 截图压缩包 51MB，单独交付，不进仓库
+docs/*截图.zip
