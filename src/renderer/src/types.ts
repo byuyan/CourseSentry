@@ -322,4 +322,40 @@ export interface AdminSnapshot {
   runs: AdminRun[]
 }
 
+export interface AgentStep {
+  id: string
+  tool: string
+  title: string
+  argsText: string
+  result: string
+  status: 'ok' | 'error' | 'pending' | 'denied'
+  read: boolean
+  at: number
+}
+
+export interface AgentPendingAction {
+  id: string
+  tool: string
+  title: string
+  summary: string
+  changes: { label: string; before: string; after: string }[]
+  note?: string
+  danger?: boolean
+}
+
+export interface AgentRunResult {
+  id: string
+  status: 'running' | 'awaiting_confirm' | 'done' | 'error' | 'cancelled'
+  input: string
+  model: string
+  provider: string
+  latencyMs: number
+  steps: AgentStep[]
+  pending?: AgentPendingAction
+  answer?: string
+  error?: string
+  runId?: string
+  writes: number
+}
+
 export type RouteName = 'dashboard' | 'import' | 'review' | 'tasks' | 'weekly' | 'admin' | 'settings'

@@ -59,7 +59,10 @@ const api = {
     extract: (input: any) => call('ai:extract', input),
     weekSummary: (stats: any) => call('ai:weekSummary', stats),
     planTonight: (availableMin: number) => call('ai:planTonight', availableMin),
-    evalRules: (opts?: { onlyIds?: string[]; previous?: any }) => call('ai:evalRules', opts)
+    evalRules: (opts?: { onlyIds?: string[]; previous?: any }) => call('ai:evalRules', opts),
+    agentRun: (instruction: string) => call('ai:agentRun', instruction),
+    agentConfirm: (runId: string, approve: boolean) => call('ai:agentConfirm', runId, approve),
+    agentState: () => call('ai:agentState')
   },
   tasks: {
     list: () => call('tasks:list'),

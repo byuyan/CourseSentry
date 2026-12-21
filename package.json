@@ -1,6 +1,6 @@
 {
   "name": "coursesentry",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "课讯哨兵 CourseSentry — 把课程通知变成可执行任务的本地桌面应用",
   "main": "./out/main/index.js",
   "author": "郑宇彬",

@@ -638,7 +638,7 @@ export default function Settings({
             <Icon name="info" size={15} /> 关于与已知限制
           </div>
           <div className="settings-desc">
-            课讯哨兵 CourseSentry v1.2.1 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
+            课讯哨兵 CourseSentry v1.3.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
             {info?.platform || '—'}
           </div>
           <ul className="limit-list">

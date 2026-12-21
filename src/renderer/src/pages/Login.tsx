@@ -178,7 +178,7 @@ export default function Login({
           </div>
 
           <div className="lv-foot">
-            <span>v1.2.1 · Windows 桌面端</span>
+            <span>v1.3.0 · Windows 桌面端</span>
             <span>2025 级数字经济 · 个人成果</span>
           </div>
         </section>

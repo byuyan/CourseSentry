@@ -37,7 +37,7 @@ function bytes(n: number): string {
 function statusTone(s: string): 'success' | 'warn' | 'neutral' | 'danger' | 'accent' {
   if (s === 'confirmed' || s === 'done' || s === 'success') return 'success'
   if (s === 'pending' || s === 'todo') return 'warn'
-  if (s === 'ignored' || s === 'merged') return 'neutral'
+  if (s === 'ignored' || s === 'merged' || s === 'cancelled') return 'neutral'
   if (s === 'error') return 'danger'
   return 'accent'
 }
@@ -50,7 +50,8 @@ const STATUS_TEXT: Record<string, string> = {
   todo: '待办',
   done: '已完成',
   success: '成功',
-  error: '失败'
+  error: '失败',
+  cancelled: '已取消'
 }
 
 export default function Admin(): React.ReactElement {
@@ -137,7 +138,7 @@ export default function Admin(): React.ReactElement {
     if (tab === 'notices') return [{ key: 'all', label: '全部' }, { key: 'pending', label: '待确认' }, { key: 'confirmed', label: '已入库' }, { key: 'merged', label: '已合并' }]
     if (tab === 'items') return [{ key: 'all', label: '全部' }, { key: 'pending', label: '待确认' }, { key: 'confirmed', label: '已确认' }, { key: 'ignored', label: '已忽略' }]
     if (tab === 'tasks') return [{ key: 'all', label: '全部' }, { key: 'todo', label: '待办' }, { key: 'done', label: '已完成' }]
-    if (tab === 'runs') return [{ key: 'all', label: '全部' }, { key: 'demo', label: '旧规则记录' }, { key: 'live', label: '模型' }, { key: 'success', label: '成功' }]
+    if (tab === 'runs') return [{ key: 'all', label: '全部' }, { key: 'agent', label: '智能体' }, { key: 'live', label: '模型' }, { key: 'demo', label: '旧规则记录' }, { key: 'success', label: '成功' }]
     return []
   }
 
@@ -494,8 +495,8 @@ export default function Admin(): React.ReactElement {
                     <tr key={r.id}>
                       <td className="mono muted">{fmtShort(r.created_at)}</td>
                       <td>
-                        <span className={cx('mode-chip', r.mode === 'live' ? 'is-live' : 'is-demo')}>
-                          {r.mode === 'live' ? '模型' : '旧规则'}
+                        <span className={cx('mode-chip', r.mode === 'live' || r.mode === 'agent' ? 'is-live' : 'is-demo')}>
+                          {r.mode === 'live' ? '模型' : r.mode === 'agent' ? '智能体' : '旧规则'}
                         </span>
                       </td>
                       <td>
@@ -634,8 +635,8 @@ export default function Admin(): React.ReactElement {
               </div>
               {(detail.runs ?? []).map((r: any) => (
                 <div key={r.id} className="nd-run">
-                  <span className={cx('mode-chip', r.mode === 'live' ? 'is-live' : 'is-demo')}>
-                    {r.mode === 'live' ? '模型' : '旧规则'}
+                  <span className={cx('mode-chip', r.mode === 'live' || r.mode === 'agent' ? 'is-live' : 'is-demo')}>
+                    {r.mode === 'live' ? '模型' : r.mode === 'agent' ? '智能体' : '旧规则'}
                   </span>
                   <div className="nd-run-main">
                     <b className="mono">{r.model}</b>

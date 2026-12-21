@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { store } from './db'
 import { extractNotice, summarizeWeek, testConnection, planTonight, PROMPT_VERSION, PLAN_PROMPT_VERSION } from './ai'
 import { runRulesVsAiEval } from './aiEval'
+import { runAgent, confirmAgent, agentState, resetAgentSessions } from './agent'
 import { recognizeImage, disposeOcr } from './ocr'
 import { extractPdfText, extractPdfFromBuffer } from './pdf'
 import { initSettings, publicSettings, saveSettings, readSettings } from './settings'
@@ -217,12 +218,19 @@ function registerIpc(): void {
     return authState()
   })
   handle('auth:login', async (accountId: string, password: string) => {
+    resetAgentSessions()
     const state = loginAccount(accountId, password)
     await useAccountStore(state.selectedId)
     return authState()
   })
-  handle('auth:select', (id: string) => selectAccount(id))
-  handle('auth:logout', () => logoutAccount())
+  handle('auth:select', (id: string) => {
+    resetAgentSessions()
+    return selectAccount(id)
+  })
+  handle('auth:logout', () => {
+    resetAgentSessions()
+    return logoutAccount()
+  })
   handle('auth:update', (patch: any) => updateProfile(patch))
   handle('auth:changePassword', (current: string, next: string) => changePassword(current, next))
   handle('auth:resetAccount', (id?: string) => resetAccount(id))
@@ -529,6 +537,11 @@ function registerIpc(): void {
     return { ...result, runId }
   })
   handle('ai:evalRules', async (opts?: any) => runRulesVsAiEval(opts))
+
+  // ---------- 一句话指挥（模型驱动的 Agent，读写全流程） ----------
+  handle('ai:agentRun', async (instruction: string) => runAgent(instruction))
+  handle('ai:agentConfirm', async (runId: string, approve: boolean) => confirmAgent(runId, approve))
+  handle('ai:agentState', () => agentState())
 
   handle('data:export', async () => {
     const result = await dialog.showSaveDialog(mainWindow!, {

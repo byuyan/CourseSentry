@@ -10,6 +10,7 @@ docs/_requirements_paras.txt
 docs/_requirements_tables.txt
 docs/_check*.log
 docs/_real-eval-result.json
+docs/_real-agent-result.json
 
 # 过程截图（保留 v12-01 至 v12-32 正式编号）
 shots/v12-after-switch-click.png

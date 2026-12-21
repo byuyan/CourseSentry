@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { Badge, Button, Card, CountUp, EmptyState, SkeletonRows, cx, useToast } from '../components/ui'
 import { Icon } from '../components/icons'
+import AgentBar from '../components/AgentBar'
 import { fmtDate, greeting, relativeDue, todayLabel } from '../lib/format'
 import type { TaskRow, TonightPlan } from '../types'
 
@@ -95,6 +96,8 @@ export default function Dashboard(): React.ReactElement {
           </Button>
         </div>
       </div>
+
+      <AgentBar />
 
       {isEmpty ? (
         <Card className="onboard stagger" style={{ marginBottom: 14 }}>
