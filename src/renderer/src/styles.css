@@ -5858,6 +5858,34 @@ button {
   background: var(--danger-soft);
 }
 
+.eval-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eval-right .eval-delta {
+  margin-left: 0;
+}
+
+.eval-success {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #5b45c9;
+  background: rgba(106, 79, 214, 0.08);
+  white-space: nowrap;
+}
+
+.eval-success.is-partial {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .eval-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

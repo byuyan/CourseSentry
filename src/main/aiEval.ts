@@ -70,6 +70,9 @@ export interface EvalReport {
   model: string
   latencyMs: number
   total: number
+  /** 模型成功返回的条数；均分只在成功条目上计算，失败条目不按 0 分拖低模型 */
+  succeeded: number
+  failed: number
   cases: EvalCaseResult[]
   baseline: EvalMetrics
   ai: EvalMetrics
@@ -77,6 +80,12 @@ export interface EvalReport {
   wins: number
   losses: number
   ties: number
+}
+
+export interface EvalRunOptions {
+  /** 只重跑这些 id 的样例（失败条目单独重试），结果合并进 previous */
+  onlyIds?: string[]
+  previous?: EvalReport
 }
 
 const ANCHOR = '2026-12-14T09:00:00'
@@ -118,9 +127,9 @@ export const EVAL_CASES: EvalCase[] = [
   },
   {
     id: 'c06',
-    label: 'CET-4 模拟卷',
-    raw: '【大学英语】本周日 21:00 前完成 CET-4 模拟卷第二套，把答案拍照上传。',
-    expected: { course: '大学英语', titleKeywords: ['CET-4', '模拟卷'], dueKeywords: ['本周日', '21:00'], date: '2026-12-20', items: 1, stepKeywords: ['CET-4', '拍照'] }
+    label: '群聊英语作文',
+    raw: '大家注意，大学英语这周的作文改成周日晚上 9 点前交，在学习通上传，题目是 Digital Economy，不少于 200 词，别迟交。',
+    expected: { course: '大学英语', titleKeywords: ['作文'], dueKeywords: ['周日', '9点'], date: '2026-12-20', items: 1, stepKeywords: ['200', 'Digital'] }
   },
   {
     id: 'c07',
@@ -160,15 +169,15 @@ export const EVAL_CASES: EvalCase[] = [
   },
   {
     id: 'c13',
-    label: 'Wireshark 抓包',
-    raw: '【计算机网络】下周日 20:00 前交抓包分析作业，用 Wireshark 抓一次 HTTP 请求并截图。',
-    expected: { course: '计算机网络', titleKeywords: ['抓包', 'Wireshark'], dueKeywords: ['下周日', '20:00'], date: '2026-12-27', items: 1, stepKeywords: ['Wireshark', 'HTTP'] }
+    label: '群消息抓包作业',
+    raw: '计算机网络的作业提醒一下：下周日前把 Wireshark 抓包作业交了，抓一次 HTTP 请求并截图，传到学习通。',
+    expected: { course: '计算机网络', titleKeywords: ['抓包'], dueKeywords: ['下周日'], items: 1, stepKeywords: ['Wireshark', 'HTTP'] }
   },
   {
     id: 'c14',
-    label: '概率论期中考试',
-    raw: '【概率论与数理统计】下周三 14:00 期中考试，地点教学楼 B203，带学生证。',
-    expected: { course: '概率论与数理统计', titleKeywords: ['期中考试'], dueKeywords: ['下周三', '14:00'], date: '2026-12-23', items: 1, stepKeywords: ['学生证', 'B203'] }
+    label: '概率论换教室',
+    raw: '概率论与数理统计的同学看过来：下周三下午 2 点的期中考试换到教学楼 B203 了，记得带学生证和计算器来，提前 10 分钟到。',
+    expected: { course: '概率论与数理统计', titleKeywords: ['期中考试'], dueKeywords: ['下周三', '2点'], date: '2026-12-23', items: 1, stepKeywords: ['学生证', '计算器'] }
   },
   {
     id: 'c15',
@@ -184,9 +193,9 @@ export const EVAL_CASES: EvalCase[] = [
   },
   {
     id: 'c17',
-    label: '操场体测',
-    raw: '【体育】下周上午 9:00 在操场进行体测，带校园卡，提前吃早饭。',
-    expected: { course: '体育', titleKeywords: ['体测'], dueKeywords: ['下周', '9:00'], items: 1, stepKeywords: ['校园卡', '早饭'] }
+    label: '体育课体测改期',
+    raw: '体育课通知：原定明天的体测推迟到本周五下午 4 点，地点还是操场，记得带校园卡，早上要吃早饭。',
+    expected: { course: '体育', titleKeywords: ['体测'], dueKeywords: ['本周五', '4点'], date: '2026-12-18', items: 1, stepKeywords: ['校园卡', '早饭'] }
   },
   {
     id: 'c18',
@@ -264,17 +273,20 @@ function score(prediction: EvalPrediction, expected: EvalExpected): EvalScore {
 }
 
 function aggregate(rows: EvalCaseResult[], side: 'baseline' | 'ai'): EvalMetrics {
-  const total = rows.length
+  // 只统计模型成功返回的条目：失败条目不能按 0 分拖低模型；
+  // 固定规则基线也只在同一批成功条目上算，保证同题对比。
+  const ok = rows.filter((r) => r.aiScore !== null)
+  const total = ok.length
   const zero: EvalScore = {
     course: false, title: false, dueText: false, dueDate: null, itemCount: false,
     steps: false, overall: 0, stepsScore: 0
   }
-  const pct = (n: number): number => Number(((n / total) * 100).toFixed(1))
-  const scores = rows.map((r) => (side === 'baseline' ? r.baselineScore : r.aiScore) || zero)
+  const pct = (n: number): number => (total ? Number(((n / total) * 100).toFixed(1)) : 0)
+  const scores = ok.map((r) => (side === 'baseline' ? r.baselineScore : r.aiScore) || zero)
   const field = (key: 'course' | 'title' | 'dueText' | 'itemCount'): number =>
     pct(scores.filter((s) => s[key]).length)
-  const dateRows = rows.filter((r) => (side === 'baseline' ? r.baselineScore : r.aiScore || zero).dueDate !== null)
-  const dateHits = dateRows.filter((r) => (side === 'baseline' ? r.baselineScore : r.aiScore)?.dueDate).length
+  const dateRows = scores.filter((s) => s.dueDate !== null)
+  const dateHits = dateRows.filter((s) => s.dueDate).length
   return {
     course: field('course'),
     title: field('title'),
@@ -283,7 +295,7 @@ function aggregate(rows: EvalCaseResult[], side: 'baseline' | 'ai'): EvalMetrics
     itemCount: field('itemCount'),
     overall: Number((scores.reduce((n, s) => n + s.overall, 0) / Math.max(1, total)).toFixed(1)),
     steps: pct(scores.filter((s) => s.stepsScore > 0).length),
-    nextAction: pct(rows.filter((r) => (side === 'baseline' ? r.baseline : r.ai)?.nextAction).length)
+    nextAction: pct(ok.filter((r) => (side === 'baseline' ? r.baseline : r.ai)?.nextAction).length)
   }
 }
 
@@ -291,13 +303,17 @@ function aggregate(rows: EvalCaseResult[], side: 'baseline' | 'ai'): EvalMetrics
  * 真实模型评测。20 条全部走一遍，失败的单条记录错误，不伪造通过。
  * 模型调用使用应用内已保存的 Key，Key 不落日志。
  * 模型接口有并发/频率限制，这里 2 条并发；遇到限流会等一会儿重试，避免 20 条里有十几条直接失败。
+ * 传 onlyIds + previous 时只重跑指定条目，结果合并回 previous（失败项单独重试）。
  */
-export async function runRulesVsAiEval(): Promise<EvalReport> {
+export async function runRulesVsAiEval(options?: EvalRunOptions): Promise<EvalReport> {
   const t0 = Date.now()
   let model = ''
   let provider = ''
 
-  const rows = await mapLimit(EVAL_CASES, 2, async (c): Promise<EvalCaseResult> => {
+  const only = options?.onlyIds && options.onlyIds.length ? new Set(options.onlyIds) : null
+  const targets = only ? EVAL_CASES.filter((c) => only.has(c.id)) : EVAL_CASES
+
+  const freshRows = await mapLimit(targets, 2, async (c): Promise<EvalCaseResult> => {
     const baseline = baselineExtract(c.raw)
     let ai: EvalPrediction | null = null
     let error = ''
@@ -334,8 +350,26 @@ export async function runRulesVsAiEval(): Promise<EvalReport> {
     }
   })
 
+  let rows: EvalCaseResult[]
+  let latencyMs: number
+  if (options?.previous) {
+    const prev = options.previous
+    const freshById = new Map(freshRows.map((r) => [r.id, r]))
+    rows = prev.cases.map((c) => freshById.get(c.id) || c)
+    for (const r of freshRows) if (!rows.some((x) => x.id === r.id)) rows.push(r)
+    latencyMs = prev.latencyMs + (Date.now() - t0)
+    if (!model) {
+      model = prev.model
+      provider = prev.provider
+    }
+  } else {
+    rows = freshRows
+    latencyMs = Date.now() - t0
+  }
+
   const baseline = aggregate(rows, 'baseline')
   const ai = aggregate(rows, 'ai')
+  const succeeded = rows.filter((r) => r.aiScore !== null).length
   const wins = rows.filter((r) => r.aiScore && r.aiScore.overall > r.baselineScore.overall).length
   const losses = rows.filter((r) => r.aiScore && r.aiScore.overall < r.baselineScore.overall).length
   const ties = rows.filter((r) => r.aiScore && r.aiScore.overall === r.baselineScore.overall).length
@@ -344,8 +378,10 @@ export async function runRulesVsAiEval(): Promise<EvalReport> {
     mode: 'live',
     provider,
     model,
-    latencyMs: Date.now() - t0,
+    latencyMs,
     total: rows.length,
+    succeeded,
+    failed: rows.length - succeeded,
     cases: rows,
     baseline,
     ai,

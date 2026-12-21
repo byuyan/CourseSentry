@@ -100,6 +100,22 @@ export default function Settings({
     }
   }
 
+  const retryFailedEval = async (): Promise<void> => {
+    if (!evalReport) return
+    const failedIds = evalReport.cases.filter((c) => !c.aiScore).map((c) => c.id)
+    if (!failedIds.length) return
+    setEvalBusy(true)
+    setEvalError('')
+    try {
+      const res = await window.api.ai.evalRules({ onlyIds: failedIds, previous: evalReport })
+      setEvalReport(res)
+    } catch (e: any) {
+      setEvalError(e.message || '重试没有跑完')
+    } finally {
+      setEvalBusy(false)
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-head">
@@ -372,6 +388,11 @@ export default function Settings({
             <Button variant="default" icon="refresh" loading={evalBusy} disabled={!settings?.hasKey} onClick={runEval}>
               运行 20 条对照评测
             </Button>
+            {evalReport && evalReport.failed > 0 ? (
+              <Button variant="ghost" icon="refresh" loading={evalBusy} onClick={retryFailedEval}>
+                只重试失败的 {evalReport.failed} 条
+              </Button>
+            ) : null}
             <span className="eval-run-hint">
               {!settings?.hasKey ? '先在下面配好 Key。' : '会真实调用模型 20 次，约 1–3 分钟；遇到接口限流会自动等待重试。结果只用于自查，不写业务数据。'}
             </span>
@@ -398,16 +419,21 @@ export default function Settings({
                   <b>{evalReport.ai.overall}</b>
                   <em>分</em>
                 </div>
-                <div className={evalReport.delta >= 0 ? 'eval-delta is-up' : 'eval-delta is-down'}>
-                  {evalReport.delta >= 0 ? '+' : ''}{evalReport.delta} 分
+                <div className="eval-right">
+                  <span className={evalReport.failed > 0 ? 'eval-success is-partial' : 'eval-success'}>
+                    成功 {evalReport.succeeded}/{evalReport.total} 条
+                  </span>
+                  <div className={evalReport.delta >= 0 ? 'eval-delta is-up' : 'eval-delta is-down'}>
+                    {evalReport.delta >= 0 ? '+' : ''}{evalReport.delta} 分
+                  </div>
                 </div>
               </div>
 
-              {evalReport.cases.some((c) => c.error) ? (
+              {evalReport.failed > 0 ? (
                 <div className="warn-strip is-danger" style={{ marginTop: 10 }}>
                   <Icon name="alert" size={15} />
                   <span>
-                    本次有 {evalReport.cases.filter((c) => c.error).length} 条调用失败（多为接口限流），下面总分不完整；建议等一会儿重新跑，别拿这次结果下结论。
+                    本次有 {evalReport.failed} 条调用失败（多为接口限流），下面的分数只按成功的 {evalReport.succeeded} 条计算，失败条目不按 0 分计入；可以点“只重试失败的 {evalReport.failed} 条”，或等一会儿重跑。
                   </span>
                 </div>
               ) : null}
@@ -467,7 +493,7 @@ export default function Settings({
               </div>
               <div className="eval-footnote">
                 分数是课程、任务名、截止短语、日期、任务数五项的字段命中率；拆步骤单独看“是否给出 2 条以上具体动作且包含关键细节”。
-                本结果由当前模型真实生成（{evalReport.model}，{(evalReport.latencyMs / 1000).toFixed(1)} 秒），失败的单条不会算成通过。
+                本结果由当前模型真实生成（{evalReport.model}，{(evalReport.latencyMs / 1000).toFixed(1)} 秒；成功 {evalReport.succeeded}/{evalReport.total} 条），均分只按成功条目计算，失败的单条不计分也不算通过。
               </div>
             </div>
           ) : (
@@ -612,7 +638,7 @@ export default function Settings({
             <Icon name="info" size={15} /> 关于与已知限制
           </div>
           <div className="settings-desc">
-            课讯哨兵 CourseSentry v1.2.0 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
+            课讯哨兵 CourseSentry v1.2.1 · Electron {info?.electron || '—'} · Node {info?.node || '—'} ·{' '}
             {info?.platform || '—'}
           </div>
           <ul className="limit-list">
@@ -625,6 +651,7 @@ export default function Settings({
             <li>时间冲突按"截止时间相差 2 小时内"判定，不涉及课程表节次。</li>
             <li>「后台管理」页是只读的数据库视图，不能在那里改任务，避免绕过审计。</li>
             <li>安装包未做代码签名，首次运行 Windows 可能提示"已保护你的电脑"，选择"更多信息 → 仍要运行"即可。</li>
+            <li>AI 对照评测的均分只按模型成功返回的条目计算；失败条目单列并标“调用失败”，可以只重试失败条目，不会按 0 分或算通过。</li>
           </ul>
         </Card>
       </div>

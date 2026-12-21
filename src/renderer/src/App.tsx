@@ -228,7 +228,7 @@ function Shell({
                   <Icon name="logout" size={14} />
                 </button>
               </div>
-              <div className="version-line">v1.2.0 · 多账户 · 本地数据</div>
+              <div className="version-line">v1.2.1 · 多账户 · 本地数据</div>
             </div>
           </aside>
 

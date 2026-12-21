@@ -813,7 +813,7 @@ export class Store {
   exportAll(): any {
     return {
       app: 'CourseSentry',
-      version: '1.2.0',
+      version: '1.2.1',
       exportedAt: now(),
       sources: this.all(`SELECT * FROM sources`),
       notices: this.all(`SELECT * FROM notices`),

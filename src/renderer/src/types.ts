@@ -211,6 +211,8 @@ export interface EvalReport {
   model: string
   latencyMs: number
   total: number
+  succeeded: number
+  failed: number
   cases: EvalCaseResult[]
   baseline: EvalMetrics
   ai: EvalMetrics

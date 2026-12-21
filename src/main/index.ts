@@ -528,7 +528,7 @@ function registerIpc(): void {
     })
     return { ...result, runId }
   })
-  handle('ai:evalRules', async () => runRulesVsAiEval())
+  handle('ai:evalRules', async (opts?: any) => runRulesVsAiEval(opts))
 
   handle('data:export', async () => {
     const result = await dialog.showSaveDialog(mainWindow!, {

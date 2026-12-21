@@ -26,3 +26,6 @@ shots/v12-weekly-top3.png
 
 # 截图压缩包 51MB，单独交付，不进仓库
 docs/*截图.zip
+
+# 安装版 mock 检查脚本的临时截图（只用于验证，不作为证据）
+shots/v13-10-ai-eval-installed-mock.png
